@@ -1,0 +1,377 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#2563EB">
+<title>homebook</title>
+<link rel="icon" href="icon.png">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="manifest" href="manifest.json">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Outfit:wght@600;700&display=swap" rel="stylesheet">
+<style>
+:root{--azul:#2563EB;--escuro:#1E3A8A;--claro:#DBE6FD;--bg:#fff;--ink:#0f172a;--mut:#64748b;--line:#e2e8f0;--vend:#dc2626;--ok:#16a34a}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:#f1f5f9;color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif}
+#app{max-width:520px;margin:0 auto;min-height:100vh;background:var(--bg);padding-bottom:calc(76px + env(safe-area-inset-bottom))}
+h1,h2,h3{font-family:Outfit,Inter,sans-serif;color:var(--escuro);line-height:1.1;margin:0 0 12px}
+h1{font-size:28px}h2{font-size:22px}h3{font-size:18px}
+header{position:sticky;top:0;z-index:5;background:#fff;border-bottom:1px solid var(--line);padding:calc(10px + env(safe-area-inset-top)) 16px 10px;display:flex;align-items:center;gap:10px}
+header img{height:30px}
+header .sp{flex:1}
+main{padding:16px}
+a{color:var(--azul)}
+label{display:block;font-size:14px;font-weight:600;margin:14px 0 6px}
+input,select,textarea{width:100%;font:inherit;font-size:16px;padding:12px;border:1px solid #cbd5e1;border-radius:10px;background:#fff;color:inherit}
+textarea{min-height:96px}
+input:focus,select:focus,textarea:focus,button:focus-visible{outline:3px solid var(--claro);border-color:var(--azul)}
+button,.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:46px;padding:0 18px;font:600 16px Inter,sans-serif;border-radius:12px;border:0;background:var(--azul);color:#fff;cursor:pointer;text-decoration:none}
+button.sec,.btn.sec{background:var(--claro);color:var(--escuro)}
+button.ghost{background:none;color:var(--azul);padding:0 8px}
+button.red{background:#fee2e2;color:var(--vend)}
+button:disabled{opacity:.6}
+.full{width:100%}
+.row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.row3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.mut{color:var(--mut);font-size:14px}
+.err{color:var(--vend);font-size:14px;margin-top:8px}
+.note{background:#fef9c3;color:#713f12;border-radius:10px;padding:10px 12px;font-size:14px;margin:12px 0}
+.choice{display:grid;gap:10px}
+.choice button{justify-content:flex-start;text-align:left;background:#fff;color:var(--ink);border:2px solid var(--line);padding:14px;min-height:64px;flex-direction:column;align-items:flex-start;gap:2px}
+.choice button.on{border-color:var(--azul);background:#eff4ff}
+.choice b{font-size:17px}
+.tabs{display:flex;gap:6px;background:#f1f5f9;border-radius:12px;padding:4px;margin-bottom:12px}
+.tabs button{flex:1;background:none;color:var(--mut);min-height:40px}
+.tabs button.on{background:#fff;color:var(--escuro);box-shadow:0 1px 3px #0002}
+.post{border-bottom:1px solid var(--line);padding-bottom:14px;margin:0 -16px 16px}
+.post .top{display:flex;align-items:center;gap:10px;padding:0 16px 10px}
+.av{width:36px;height:36px;border-radius:50%;background:var(--claro);color:var(--escuro);display:grid;place-items:center;font-weight:700;flex:none}
+.post .info{padding:10px 16px 0}
+.price{font:700 20px Outfit,sans-serif;color:var(--ink)}
+.gal{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;background:#e2e8f0;aspect-ratio:4/5;position:relative}
+.gal>*{flex:0 0 100%;width:100%;height:100%;object-fit:cover;scroll-snap-align:start}
+.gal .empty{display:grid;place-items:center;color:var(--mut)}
+.wrap{position:relative}
+.badge{position:absolute;top:12px;left:12px;background:var(--ok);color:#fff;font-weight:700;font-size:13px;padding:4px 10px;border-radius:99px}
+.badge.v{background:var(--vend)}
+.selo{position:absolute;top:12px;right:12px;background:#fffe;color:var(--escuro);font-weight:600;font-size:12px;padding:4px 10px;border-radius:99px}
+.count{position:absolute;bottom:10px;right:12px;background:#0009;color:#fff;font-size:12px;padding:2px 8px;border-radius:99px}
+.facts{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:14px;color:var(--mut);margin-top:4px}
+nav{position:fixed;bottom:0;left:0;right:0;z-index:5;background:#fff;border-top:1px solid var(--line);display:flex;justify-content:center;padding-bottom:env(safe-area-inset-bottom)}
+nav div{display:flex;max-width:520px;width:100%}
+nav a{flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 0;font-size:12px;color:var(--mut);text-decoration:none;min-height:56px}
+nav a.on{color:var(--azul);font-weight:600}
+nav svg{width:24px;height:24px}
+.card{border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px}
+.list .item{display:flex;gap:12px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+.list img{width:56px;height:56px;border-radius:10px;object-fit:cover;background:var(--claro)}
+.hero{background:var(--azul);color:#fff;margin:-16px -16px 16px;padding:32px 20px}
+.hero h1{color:#fff}
+.thumbs{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.thumbs img{width:72px;height:72px;object-fit:cover;border-radius:8px}
+video{width:100%;border-radius:12px;margin-top:12px;background:#000}
+.toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:#0f172a;color:#fff;padding:10px 16px;border-radius:10px;font-size:14px;z-index:9}
+.contact{background:var(--claro);border-radius:14px;padding:16px;margin-top:16px}
+.hidden{display:none}
+</style>
+</head>
+<body>
+<div id="app"><main><p class="mut">Carregando…</p></main></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js"></script>
+<script src="config.js"></script>
+<script>
+{
+const sb = supabase.createClient(window.HB_URL, window.HB_KEY);
+const $ = s => document.querySelector(s);
+const app = $('#app');
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const brl = n => Number(n).toLocaleString('pt-BR', {style:'currency', currency:'BRL', maximumFractionDigits:0});
+const media = p => sb.storage.from('midia').getPublicUrl(p).data.publicUrl;
+const LOGO = '<img src="logo.svg" alt="homebook">';
+const PAPEL = {construtora:'Construtora', corretor:'Corretor', imobiliaria:'Imobiliária'};
+const UFS = 'AC AL AP AM BA CE DF ES GO MA MT MS MG PA PB PR PE PI RJ RN RS RO RR SC SP SE TO'.split(' ');
+// preços aprovados pelo usuário (MEMORY.md); anual = paga 10 meses, usa 12
+const PLANOS = {
+  corretor: {nome:'Corretor', mensal:39, depois:59, obs:'Preço de lançamento por 12 meses, depois R$ 59/mês'},
+  imobiliaria: {nome:'Imobiliária', mensal:249, obs:'Até 5 corretores, + R$ 29 por corretor extra'},
+  construtora: {nome:'Construtora Essencial', mensal:199, obs:'Fotos de até 3 imóveis por mês (não acumula). Imóvel extra R$ 149, vídeo + R$ 300, drone + R$ 200'}
+};
+let me = null; // perfil do usuário logado
+
+const toast = t => { const d = document.createElement('div'); d.className = 'toast'; d.textContent = t; document.body.append(d); setTimeout(() => d.remove(), 2600); };
+const ico = {
+  feed:'<path d="M3 11 12 4l9 7v9h-6v-6H9v6H3z"/>',
+  mais:'<rect x="3" y="3" width="18" height="18" rx="5"/><path d="M12 8v8M8 12h8"/>',
+  cal:'<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+  user:'<circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/>'
+};
+const svg = k => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">${ico[k]}</svg>`;
+
+function shell(html, tab, right = '') {
+  const links = [['feed','Início','feed']];
+  if (me?.papel === 'construtora') links.push(['publicar','Publicar','mais'], ['agendar','Agendar fotos','cal']);
+  links.push(['perfil','Perfil','user']);
+  app.innerHTML = `<header>${LOGO}<span class="sp"></span>${right}</header><main>${html}</main>
+    <nav><div>${links.map(([h,t,i]) => `<a href="#${h}" class="${tab===h?'on':''}">${svg(i)}${t}</a>`).join('')}</div></nav>`;
+}
+
+// ---------- validação ----------
+function cnpjValido(v) {
+  const d = v.replace(/\D/g, '');
+  if (d.length !== 14 || /^(\d)\1+$/.test(d)) return false;
+  const dv = n => { let s = 0, p = n - 7; for (let i = 0; i < n; i++) { s += d[i] * p--; if (p < 2) p = 9; } const r = s % 11; return r < 2 ? 0 : 11 - r; };
+  return dv(12) == d[12] && dv(13) == d[13];
+}
+const creciValido = v => /^\d{3,6}(-?[A-Za-z])?$/.test(v.replace(/[\s.]/g, ''));
+console.assert(cnpjValido('11.222.333/0001-81') && !cnpjValido('11.222.333/0001-82') && !cnpjValido('11111111111111'), 'cnpj');
+console.assert(creciValido('12345') && creciValido('12.345-F') && !creciValido('abc'), 'creci');
+
+// ---------- entrar / cadastro ----------
+function telaEntrar(modo = 'entrar') {
+  app.innerHTML = `<main><div class="hero"><img src="logo.svg" alt="homebook" style="height:40px;background:#fff;border-radius:10px;padding:6px 10px"><h1 style="margin-top:20px">Os imóveis à venda da sua região, num feed só.</h1><p>Para construtoras, corretores e imobiliárias.</p></div>
+  <div class="tabs"><button id="tE" class="${modo==='entrar'?'on':''}">Entrar</button><button id="tC" class="${modo!=='entrar'?'on':''}">Criar conta</button></div>
+  <div id="box"></div></main>`;
+  $('#tE').onclick = () => telaEntrar('entrar');
+  $('#tC').onclick = () => telaEntrar('criar');
+  modo === 'entrar' ? formEntrar() : cadastro();
+}
+
+function formEntrar() {
+  $('#box').innerHTML = `<form id="f"><label for="em">E-mail</label><input id="em" type="email" required autocomplete="email">
+    <label for="pw">Senha</label><input id="pw" type="password" required autocomplete="current-password">
+    <p id="er" class="err"></p><button class="full">Entrar</button></form>`;
+  $('#f').onsubmit = async e => {
+    e.preventDefault();
+    const {error} = await sb.auth.signInWithPassword({email: $('#em').value, password: $('#pw').value});
+    if (error) $('#er').textContent = error.message.includes('confirmed') ? 'Confirme seu e-mail antes de entrar.' : 'E-mail ou senha incorretos.';
+  };
+}
+
+const cad = {passo: 1};
+function cadastro() {
+  const box = $('#box');
+  if (cad.passo === 1) {
+    box.innerHTML = `<h3>Você é…</h3><div class="choice">${Object.entries(PAPEL).map(([k,t]) =>
+      `<button data-k="${k}" class="${cad.papel===k?'on':''}"><b>${t}</b><span class="mut">${k==='corretor'?'Cadastro com CRECI':'Cadastro com CNPJ'}</span></button>`).join('')}</div>`;
+    box.querySelectorAll('[data-k]').forEach(b => b.onclick = () => { cad.papel = b.dataset.k; cad.passo = 2; cadastro(); });
+    return;
+  }
+  if (cad.passo === 2) {
+    const creci = cad.papel === 'corretor';
+    box.innerHTML = `<form id="f"><h3>${PAPEL[cad.papel]}: seus dados</h3>
+      <label for="nm">${creci ? 'Nome completo' : 'Nome da empresa'}</label><input id="nm" required>
+      <label for="dc">${creci ? 'CRECI' : 'CNPJ'}</label><input id="dc" required inputmode="${creci?'text':'numeric'}" placeholder="${creci?'12345-F':'00.000.000/0000-00'}">
+      <div class="row"><div><label for="ci">Cidade</label><input id="ci" required></div><div><label for="uf">Estado</label><select id="uf" required><option value="">UF</option>${UFS.map(u=>`<option>${u}</option>`).join('')}</select></div></div>
+      <label for="tl">WhatsApp</label><input id="tl" required type="tel" placeholder="(11) 99999-9999">
+      <label for="em">E-mail</label><input id="em" type="email" required autocomplete="email">
+      <label for="pw">Senha (mín. 6)</label><input id="pw" type="password" required minlength="6" autocomplete="new-password">
+      <p id="er" class="err"></p>
+      <div class="row" style="margin-top:12px"><button type="button" class="sec" id="vt">Voltar</button><button>Continuar</button></div></form>`;
+    for (const k of ['nm','dc','ci','uf','tl','em']) if (cad[k]) $('#'+k).value = cad[k];
+    $('#vt').onclick = () => { cad.passo = 1; cadastro(); };
+    $('#f').onsubmit = e => {
+      e.preventDefault();
+      for (const k of ['nm','dc','ci','uf','tl','em','pw']) cad[k] = $('#'+k).value.trim();
+      if (creci ? !creciValido(cad.dc) : !cnpjValido(cad.dc)) return $('#er').textContent = creci ? 'CRECI inválido.' : 'CNPJ inválido. Confira os números.';
+      if (cad.tl.replace(/\D/g,'').length < 10) return $('#er').textContent = 'WhatsApp com DDD, por favor.';
+      cad.passo = 3; cadastro();
+    };
+    return;
+  }
+  const p = PLANOS[cad.papel];
+  cad.ciclo ??= 'mensal';
+  const val = cad.ciclo === 'mensal' ? p.mensal : p.mensal * 10;
+  box.innerHTML = `<h3>Plano e pagamento</h3>
+    <div class="card"><b>${p.nome}</b><div class="price">${brl(p.mensal)}<span class="mut">/mês</span></div><p class="mut">${p.obs}</p></div>
+    <div class="choice"><button data-c="mensal" class="${cad.ciclo==='mensal'?'on':''}"><b>Mensal</b><span class="mut">${brl(p.mensal)} por mês</span></button>
+    <button data-c="anual" class="${cad.ciclo==='anual'?'on':''}"><b>Anual</b><span class="mut">${brl(p.mensal*10)} por ano (paga 10, usa 12)</span></button></div>
+    <label for="cc">Cartão de crédito</label><input id="cc" inputmode="numeric" placeholder="0000 0000 0000 0000">
+    <div class="note">Teste: o pagamento ainda é simulado, nada é cobrado.${cad.papel==='corretor'?' A conferência do CRECI pela equipe também é simulada (conta liberada na hora).':' A consulta do CNPJ na Receita também é simulada (só conferimos os dígitos).'}</div>
+    <p id="er" class="err"></p>
+    <div class="row"><button type="button" class="sec" id="vt">Voltar</button><button id="ok">Pagar ${brl(val)}</button></div>`;
+  box.querySelectorAll('[data-c]').forEach(b => b.onclick = () => { cad.ciclo = b.dataset.c; cadastro(); });
+  $('#vt').onclick = () => { cad.passo = 2; cadastro(); };
+  $('#ok').onclick = async () => {
+    $('#ok').disabled = true;
+    let {data: {session}} = await sb.auth.getSession();
+    if (!session) {
+      const {data, error} = await sb.auth.signUp({email: cad.em, password: cad.pw});
+      if (error || !data.user) { $('#ok').disabled = false; return $('#er').textContent = error?.message.includes('registered') ? 'Esse e-mail já tem conta. Use "Entrar".' : 'Não deu para criar a conta: ' + (error?.message || ''); }
+      if (!data.session) { $('#ok').disabled = false; return $('#er').textContent = 'Confirme o e-mail que enviamos, entre de novo e conclua o cadastro.'; }
+      session = data.session;
+    }
+    const {error: e2} = await sb.from('profiles').insert({id: session.user.id, papel: cad.papel, nome: cad.nm, documento: cad.dc, cidade: cad.ci, uf: cad.uf, telefone: cad.tl, plano: cad.papel + '-' + cad.ciclo});
+    if (e2) { $('#ok').disabled = false; return $('#er').textContent = 'Erro ao salvar o cadastro: ' + e2.message; }
+    Object.keys(cad).forEach(k => delete cad[k]); cad.passo = 1;
+    await carregarPerfil(); toast('Conta criada!'); location.hash = '#feed'; rota();
+  };
+}
+
+// ---------- feed ----------
+function galeria(fotos, i) {
+  return `<div class="gal">${fotos.length ? fotos.map(f => `<img src="${esc(media(f))}" alt="" loading="lazy">`).join('') : '<div class="empty">Sem fotos</div>'}</div>
+  ${i.vendido ? '<span class="badge v">Vendido</span>' : '<span class="badge">Disponível</span>'}${i.selo ? '<span class="selo">Fotos homebook</span>' : ''}${fotos.length > 1 ? `<span class="count">${fotos.length} fotos</span>` : ''}`;
+}
+const fatos = i => [i.tipo, i.quartos && i.quartos + ' quartos', i.area && i.area + ' m²', [i.bairro, i.cidade + '/' + i.uf].filter(Boolean).join(', ')].filter(Boolean).map(esc).map(t => `<span>${t}</span>`).join('');
+
+async function telaFeed() {
+  const cidade = sessionStorage.getItem('cidade') ?? me.cidade;
+  shell(`<form id="fc" style="display:flex;gap:8px;margin-bottom:16px"><input id="ci" placeholder="Filtrar por cidade" value="${esc(cidade)}" aria-label="Cidade"><button>Filtrar</button></form><div id="lista"><p class="mut">Carregando…</p></div>`, 'feed');
+  $('#fc').onsubmit = e => { e.preventDefault(); sessionStorage.setItem('cidade', $('#ci').value.trim()); telaFeed(); };
+  let q = sb.from('imoveis').select('*, profiles(nome)').order('created_at', {ascending: false}).limit(50);
+  if (cidade) q = q.ilike('cidade', `%${cidade}%`);
+  const {data, error} = await q;
+  if (error) return $('#lista').innerHTML = `<p class="err">${esc(error.message)}</p>`;
+  $('#lista').innerHTML = data.length ? data.map(i => `<article class="post">
+    <div class="top"><div class="av">${esc((i.profiles?.nome || '?')[0])}</div><div><b>${esc(i.profiles?.nome)}</b><div class="mut">${esc(i.cidade)}/${esc(i.uf)}</div></div></div>
+    <div class="wrap">${galeria(i.fotos, i)}</div>
+    <a href="#imovel/${esc(i.id)}" style="color:inherit;text-decoration:none"><div class="info"><div class="price">${brl(i.preco)}</div><b>${esc(i.titulo)}</b><div class="facts">${fatos(i)}</div></div></a>
+  </article>`).join('') : `<p class="mut">Nenhum imóvel${cidade ? ' em ' + esc(cidade) : ''} ainda. ${cidade ? 'Tente apagar o filtro para ver todas as cidades.' : ''}</p>`;
+}
+
+// ---------- detalhe ----------
+function detalheHtml(i) {
+  return `<div class="wrap" style="margin:-16px -16px 16px">${galeria(i.fotos, i)}</div>
+    <div class="price">${brl(i.preco)}</div><h2>${esc(i.titulo)}</h2><div class="facts">${fatos(i)}</div>
+    ${i.descricao ? `<p style="white-space:pre-line">${esc(i.descricao)}</p>` : ''}
+    ${i.video ? `<video src="${esc(media(i.video))}" controls playsinline preload="metadata"></video>` : ''}`;
+}
+async function telaImovel(id) {
+  shell('<p class="mut">Carregando…</p>', 'feed');
+  const {data: i} = await sb.from('imoveis').select('*, profiles(nome)').eq('id', id).maybeSingle();
+  if (!i) return shell('<p>Imóvel não encontrado.</p><a href="#feed">Voltar ao feed</a>', 'feed');
+  const dono = i.owner === me.id || me.admin;
+  const link = `${location.origin}${location.pathname}?i=${i.id}&c=${me.id}`;
+  shell(detalheHtml(i) + `<p class="mut">Publicado por ${esc(i.profiles?.nome)}</p>
+    ${dono ? `<div class="card"><b>Status</b><p class="mut">Só você (construtora) pode mudar.</p><button id="vd" class="${i.vendido ? 'sec' : 'red'} full">${i.vendido ? 'Marcar como disponível' : 'Marcar como vendido'}</button>
+      <button id="ap" class="ghost full" style="margin-top:8px">Apagar imóvel</button></div>` : ''}
+    ${me.papel !== 'construtora' ? `<div class="card"><b>Enviar para o cliente</b><p class="mut">O cliente vê fotos, vídeo e o seu contato. Não precisa de conta.</p><button id="sh" class="full">Compartilhar link</button></div>` : ''}`,
+    'feed', '<a href="#feed" class="mut">Voltar</a>');
+  if ($('#sh')) $('#sh').onclick = async () => {
+    try { await navigator.share({title: i.titulo, text: `${i.titulo} – ${brl(i.preco)}`, url: link}); }
+    catch { try { await navigator.clipboard.writeText(link); toast('Link copiado'); } catch { prompt('Copie o link:', link); } }
+  };
+  if ($('#vd')) $('#vd').onclick = async () => {
+    const {error} = await sb.from('imoveis').update({vendido: !i.vendido}).eq('id', i.id);
+    error ? toast(error.message) : telaImovel(id);
+  };
+  if ($('#ap')) $('#ap').onclick = async () => {
+    if (!confirm('Apagar este imóvel?')) return;
+    if (i.fotos.length || i.video) await sb.storage.from('midia').remove([...i.fotos, i.video].filter(Boolean));
+    await sb.from('imoveis').delete().eq('id', i.id); location.hash = '#perfil';
+  };
+}
+
+// ---------- página pública (cliente, sem conta) ----------
+async function telaPublica(id, corretor) {
+  app.innerHTML = `<header>${LOGO}</header><main><p class="mut">Carregando…</p></main>`;
+  const {data: i, error} = await sb.rpc('imovel_publico', {p_id: id, p_corretor: corretor});
+  const m = $('main');
+  if (error || !i) return m.innerHTML = '<p>Este imóvel não está mais disponível.</p>';
+  const c = i.corretor, tel = c ? c.telefone.replace(/\D/g, '') : '';
+  m.innerHTML = detalheHtml(i) + (c ? `<div class="contact"><b>Fale com ${esc(c.nome)}</b><div class="mut">${c.papel === 'imobiliaria' ? 'Imobiliária' : 'Corretor'} · ${esc(c.telefone)}</div>
+    <a class="btn full" style="margin-top:12px" href="https://wa.me/55${esc(tel)}?text=${encodeURIComponent('Olá! Tenho interesse no imóvel: ' + i.titulo)}">Chamar no WhatsApp</a></div>` : '');
+  document.title = i.titulo + ' · homebook';
+}
+
+// ---------- publicar (construtora) ----------
+function telaPublicar() {
+  if (me.papel !== 'construtora' && !me.admin) return shell('<p>Só construtoras publicam imóveis.</p>', 'feed');
+  shell(`<h2>Publicar imóvel</h2><form id="f">
+    <label for="ti">Título</label><input id="ti" required placeholder="Casa 3 quartos com quintal">
+    <div class="row"><div><label for="tp">Tipo</label><select id="tp">${['Casa','Apartamento','Sobrado','Terreno','Sala comercial','Galpão'].map(t=>`<option>${t}</option>`).join('')}</select></div>
+    <div><label for="pr">Preço (R$)</label><input id="pr" required inputmode="numeric" placeholder="450000"></div></div>
+    <div class="row"><div><label for="ci">Cidade</label><input id="ci" required value="${esc(me.cidade)}"></div><div><label for="uf">Estado</label><select id="uf">${UFS.map(u=>`<option ${u===me.uf?'selected':''}>${u}</option>`).join('')}</select></div></div>
+    <label for="ba">Bairro</label><input id="ba">
+    <div class="row"><div><label for="qt">Quartos</label><input id="qt" type="number" min="0" inputmode="numeric"></div><div><label for="ar">Área (m²)</label><input id="ar" type="number" min="0" inputmode="numeric"></div></div>
+    <label for="de">Descrição</label><textarea id="de"></textarea>
+    <label for="fo">Fotos</label><input id="fo" type="file" accept="image/*" multiple><div id="th" class="thumbs"></div>
+    <label for="vi">Vídeo (opcional, até 50 MB)</label><input id="vi" type="file" accept="video/*">
+    <p class="mut">Sem o fotógrafo homebook na sua cidade, publique com fotos próprias (sem o selo "Fotos homebook").</p>
+    <p id="er" class="err"></p><button id="ok" class="full">Publicar no feed</button></form>`, 'publicar');
+  $('#fo').onchange = () => $('#th').innerHTML = [...$('#fo').files].map(f => `<img src="${URL.createObjectURL(f)}" alt="">`).join('');
+  $('#f').onsubmit = async e => {
+    e.preventDefault();
+    const preco = Number($('#pr').value.replace(/\D/g, ''));
+    if (!preco) return $('#er').textContent = 'Informe o preço só com números.';
+    const ok = $('#ok'); ok.disabled = true;
+    const subir = async f => {
+      const path = `${me.id}/${crypto.randomUUID()}.${(f.name.split('.').pop() || 'bin').toLowerCase()}`;
+      const {error} = await sb.storage.from('midia').upload(path, f, {contentType: f.type});
+      if (error) throw error; return path;
+    };
+    try {
+      const fotos = [];
+      for (const [n, f] of [...$('#fo').files].entries()) { ok.textContent = `Enviando foto ${n + 1}…`; fotos.push(await subir(f)); }
+      let video = null;
+      if ($('#vi').files[0]) { ok.textContent = 'Enviando vídeo…'; video = await subir($('#vi').files[0]); }
+      const int = v => v === '' ? null : Number(v);
+      const {data, error} = await sb.from('imoveis').insert({titulo: $('#ti').value.trim(), tipo: $('#tp').value, preco, cidade: $('#ci').value.trim(), uf: $('#uf').value,
+        bairro: $('#ba').value.trim() || null, quartos: int($('#qt').value), area: int($('#ar').value), descricao: $('#de').value.trim() || null, fotos, video}).select('id').single();
+      if (error) throw error;
+      toast('Imóvel publicado!'); location.hash = '#imovel/' + data.id;
+    } catch (err) { ok.disabled = false; ok.textContent = 'Publicar no feed'; $('#er').textContent = 'Erro: ' + err.message; }
+  };
+}
+
+// ---------- agendar fotos (simulado) ----------
+async function telaAgendar() {
+  if (me.papel !== 'construtora') return shell('<p>Agendamento é para construtoras.</p>', 'feed');
+  const ini = new Date(); ini.setDate(1);
+  const mes = `${ini.getFullYear()}-${String(ini.getMonth() + 1).padStart(2, '0')}`;
+  const {data: ags = []} = await sb.from('agendamentos').select('*').order('data');
+  const usados = ags.filter(a => a.data.startsWith(mes) && a.status !== 'cancelado').length;
+  const amanha = new Date(Date.now() + 864e5); const min = `${amanha.getFullYear()}-${String(amanha.getMonth()+1).padStart(2,'0')}-${String(amanha.getDate()).padStart(2,'0')}`;
+  shell(`<h2>Agendar fotos e vídeo</h2>
+    <div class="card"><b>Plano Essencial</b><p class="mut" style="margin:4px 0 0">${Math.min(usados, 3)} de 3 imóveis usados neste mês${usados >= 3 ? '. Novos agendamentos são cobrados como extra (R$ 149).' : '.'}</p></div>
+    <form id="f"><label for="en">Endereço do imóvel</label><input id="en" required>
+    <div class="row"><div><label for="ci">Cidade</label><input id="ci" required value="${esc(me.cidade)}"></div><div><label for="dt">Data</label><input id="dt" type="date" required min="${min}"></div></div>
+    <label for="pe">Período</label><select id="pe"><option>Manhã (8h–12h)</option><option>Tarde (13h–17h)</option></select>
+    <label for="pc">Pacote</label><select id="pc"><option>Só fotos (até 2h)</option><option>Fotos + vídeo (+ R$ 300, até 3h)</option><option>Fotos + drone (+ R$ 200, até 3h)</option><option>Fotos + vídeo + drone (+ R$ 500, até 3h)</option></select>
+    <div class="note">Teste: o agendamento é registrado, mas ainda não avisa o fotógrafo nem cobra extras. Entrega: fotos em 3 dias úteis, vídeo em 5. Cancelar com menos de 24h consome o saldo.</div>
+    <p id="er" class="err"></p><button class="full">Solicitar visita</button></form>
+    <h3 style="margin-top:24px">Seus agendamentos</h3><div class="list">${ags.length ? ags.map(a => `<div class="item"><div style="flex:1"><b>${esc(a.data.split('-').reverse().join('/'))} · ${esc(a.periodo)}</b><div class="mut">${esc(a.endereco)} · ${esc(a.pacote)}</div></div><span class="mut">${esc(a.status)}</span></div>`).join('') : '<p class="mut">Nenhum ainda.</p>'}</div>`, 'agendar');
+  $('#f').onsubmit = async e => {
+    e.preventDefault();
+    const {error} = await sb.from('agendamentos').insert({endereco: $('#en').value.trim(), cidade: $('#ci').value.trim(), data: $('#dt').value, periodo: $('#pe').value, pacote: $('#pc').value});
+    if (error) return $('#er').textContent = error.message;
+    toast('Visita solicitada!'); telaAgendar();
+  };
+}
+
+// ---------- perfil ----------
+async function telaPerfil() {
+  const [cicloP] = me.plano.split('-').slice(-1);
+  shell(`<div style="display:flex;gap:12px;align-items:center"><div class="av" style="width:56px;height:56px;font-size:22px">${esc(me.nome[0])}</div><div><h2 style="margin:0">${esc(me.nome)}</h2><div class="mut">${PAPEL[me.papel]} · ${esc(me.cidade)}/${esc(me.uf)}</div></div></div>
+    <div class="card" style="margin-top:16px"><b>${PLANOS[me.papel].nome} · ${cicloP === 'anual' ? 'anual' : 'mensal'}</b><div class="mut">${me.papel === 'corretor' ? 'CRECI' : 'CNPJ'} ${esc(me.documento)} · WhatsApp ${esc(me.telefone)}</div><div class="mut">Status: ${esc(me.status)}</div></div>
+    <div id="meus"></div><button id="sair" class="sec full" style="margin-top:16px">Sair</button>`, 'perfil');
+  $('#sair').onclick = async () => { await sb.auth.signOut(); me = null; location.hash = ''; rota(); };
+  if (me.papel !== 'construtora') return;
+  const {data = []} = await sb.from('imoveis').select('id,titulo,preco,fotos,vendido').eq('owner', me.id).order('created_at', {ascending: false});
+  $('#meus').innerHTML = `<h3>Meus imóveis (${data.length})</h3><div class="list">${data.map(i => `<a class="item" href="#imovel/${esc(i.id)}" style="color:inherit;text-decoration:none">${i.fotos[0] ? `<img src="${esc(media(i.fotos[0]))}" alt="">` : '<img alt="">'}<div style="flex:1"><b>${esc(i.titulo)}</b><div class="mut">${brl(i.preco)}</div></div><span style="color:${i.vendido ? 'var(--vend)' : 'var(--ok)'};font-weight:600;font-size:14px">${i.vendido ? 'Vendido' : 'Disponível'}</span></a>`).join('') || '<p class="mut">Nenhum ainda. <a href="#publicar">Publicar o primeiro</a></p>'}</div>`;
+}
+
+// ---------- rotas ----------
+async function carregarPerfil() {
+  const {data: {session}} = await sb.auth.getSession();
+  me = session ? (await sb.from('profiles').select('*').eq('id', session.user.id).maybeSingle()).data : null;
+  return session;
+}
+async function rota() {
+  const qs = new URLSearchParams(location.search);
+  if (qs.get('i')) return telaPublica(qs.get('i'), qs.get('c'));
+  const session = await carregarPerfil();
+  if (!session) return telaEntrar();
+  if (!me) { cad.passo = cad.papel ? 3 : 1; cad.em = session.user.email; telaEntrar('criar'); return; } // conta sem perfil (ex.: confirmou o e-mail depois)
+  if (me.status !== 'ativo') return shell('<h2>Cadastro em análise</h2><p>Estamos conferindo seus dados. Avisaremos por e-mail em até 24h.</p>', 'perfil');
+  const [r, id] = location.hash.slice(1).split('/');
+  ({imovel: () => telaImovel(id), publicar: telaPublicar, agendar: telaAgendar, perfil: telaPerfil}[r] || telaFeed)();
+  scrollTo(0, 0);
+}
+addEventListener('hashchange', rota);
+rota();
+}
+</script>
+</body>
+</html>
