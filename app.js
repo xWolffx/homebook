@@ -23,6 +23,12 @@ const PLANOS = {
 };
 let me = null; // perfil do usuário logado
 
+// chama a função de servidor "pagamentos" e devolve a mensagem de erro dela
+async function fn(body) {
+  const {data, error} = await sb.functions.invoke('pagamentos', {body});
+  if (error) { let m = 'Algo deu errado. Tente de novo.'; try { m = (await error.context.json()).erro || m; } catch {} throw new Error(m); }
+  return data;
+}
 const toast = t => { const d = document.createElement('div'); d.className = 'toast'; d.textContent = t; document.body.append(d); setTimeout(() => d.remove(), 2600); };
 const ico = {
   feed:'<path d="M3 11 12 4l9 7v9h-6v-6H9v6H3z"/>',
@@ -47,8 +53,15 @@ function cnpjValido(v) {
   const dv = n => { let s = 0, p = n - 7; for (let i = 0; i < n; i++) { s += d[i] * p--; if (p < 2) p = 9; } const r = s % 11; return r < 2 ? 0 : 11 - r; };
   return dv(12) == d[12] && dv(13) == d[13];
 }
+function cpfValido(v) {
+  const d = v.replace(/\D/g, '');
+  if (d.length !== 11 || /^(\d)\1+$/.test(d)) return false;
+  const dv = n => { let s = 0; for (let i = 0; i < n; i++) s += d[i] * (n + 1 - i); const r = s * 10 % 11; return r === 10 ? 0 : r; };
+  return dv(9) == d[9] && dv(10) == d[10];
+}
 const creciValido = v => /^\d{3,6}(-?[A-Za-z])?$/.test(v.replace(/[\s.]/g, ''));
 console.assert(cnpjValido('11.222.333/0001-81') && !cnpjValido('11.222.333/0001-82') && !cnpjValido('11111111111111'), 'cnpj');
+console.assert(cpfValido('529.982.247-25') && !cpfValido('529.982.247-24'), 'cpf');
 console.assert(creciValido('12345') && creciValido('12.345-F') && !creciValido('abc'), 'creci');
 
 // ---------- entrar / cadastro ----------
@@ -86,18 +99,20 @@ function cadastro() {
     box.innerHTML = `<form id="f"><h3>${PAPEL[cad.papel]}: seus dados</h3>
       <label for="nm">${creci ? 'Nome completo' : 'Nome da empresa'}</label><input id="nm" required>
       <label for="dc">${creci ? 'CRECI' : 'CNPJ'}</label><input id="dc" required inputmode="${creci?'text':'numeric'}" placeholder="${creci?'12345-F':'00.000.000/0000-00'}">
+      ${creci ? '<label for="cp">CPF (para a cobrança)</label><input id="cp" required inputmode="numeric" placeholder="000.000.000-00">' : ''}
       <div class="row"><div><label for="ci">Cidade</label><input id="ci" required></div><div><label for="uf">Estado</label><select id="uf" required><option value="">UF</option>${UFS.map(u=>`<option>${u}</option>`).join('')}</select></div></div>
       <label for="tl">WhatsApp</label><input id="tl" required type="tel" placeholder="(11) 99999-9999">
       <label for="em">E-mail</label><input id="em" type="email" required autocomplete="email">
       <label for="pw">Senha (mín. 8)</label><input id="pw" type="password" required minlength="8" autocomplete="new-password">
       <p id="er" class="err"></p>
       <div class="row" style="margin-top:12px"><button type="button" class="sec" id="vt">Voltar</button><button>Continuar</button></div></form>`;
-    for (const k of ['nm','dc','ci','uf','tl','em']) if (cad[k]) $('#'+k).value = cad[k];
+    for (const k of ['nm','dc','cp','ci','uf','tl','em']) if (cad[k] && $('#'+k)) $('#'+k).value = cad[k];
     $('#vt').onclick = () => { cad.passo = 1; cadastro(); };
     $('#f').onsubmit = e => {
       e.preventDefault();
-      for (const k of ['nm','dc','ci','uf','tl','em','pw']) cad[k] = $('#'+k).value.trim();
+      for (const k of ['nm','dc','cp','ci','uf','tl','em','pw']) cad[k] = $('#'+k)?.value.trim();
       if (creci ? !creciValido(cad.dc) : !cnpjValido(cad.dc)) return $('#er').textContent = creci ? 'CRECI inválido.' : 'CNPJ inválido. Confira os números.';
+      if (creci && !cpfValido(cad.cp)) return $('#er').textContent = 'CPF inválido.';
       if (cad.tl.replace(/\D/g,'').length < 10) return $('#er').textContent = 'WhatsApp com DDD, por favor.';
       cad.passo = 3; cadastro();
     };
@@ -110,11 +125,14 @@ function cadastro() {
     <div class="card"><b>${p.nome}</b><div class="price">${brl(p.mensal)}<span class="mut">/mês</span></div><p class="mut">${p.obs}</p></div>
     <div class="choice"><button data-c="mensal" class="${cad.ciclo==='mensal'?'on':''}"><b>Mensal</b><span class="mut">${brl(p.mensal)} por mês</span></button>
     <button data-c="anual" class="${cad.ciclo==='anual'?'on':''}"><b>Anual</b><span class="mut">${brl(p.mensal*10)} por ano (paga 10, usa 12)</span></button></div>
-    <label for="cc">Cartão de crédito</label><input id="cc" inputmode="numeric" placeholder="0000 0000 0000 0000">
-    <div class="note">Teste: o pagamento ainda é simulado, nada é cobrado.${cad.papel==='corretor'?' A conferência do CRECI pela equipe também é simulada (conta liberada na hora).':' A consulta do CNPJ na Receita também é simulada (só conferimos os dígitos).'}</div>
+    <h3 style="margin-top:16px">Forma de pagamento</h3>
+    <div class="choice"><button data-f="CREDIT_CARD" class="${cad.forma!=='PIX'?'on':''}"><b>Cartão de crédito</b><span class="mut">Cobrança automática, sem se preocupar</span></button>
+    <button data-f="PIX" class="${cad.forma==='PIX'?'on':''}"><b>Pix</b><span class="mut">Você recebe a cobrança a cada ${cad.ciclo==='anual'?'ano':'mês'}</span></button></div>
+    <p class="mut">${cad.papel==='corretor'?'Depois do pagamento, nossa equipe confere seu CRECI em até 24h. Se for recusado, devolvemos o valor.':'Conferimos seu CNPJ na Receita Federal antes da cobrança.'} O pagamento é feito na página segura do Asaas.</p>
     <p id="er" class="err"></p>
     <div class="row"><button type="button" class="sec" id="vt">Voltar</button><button id="ok">Pagar ${brl(val)}</button></div>`;
   box.querySelectorAll('[data-c]').forEach(b => b.onclick = () => { cad.ciclo = b.dataset.c; cadastro(); });
+  box.querySelectorAll('[data-f]').forEach(b => b.onclick = () => { cad.forma = b.dataset.f; cadastro(); });
   $('#vt').onclick = () => { cad.passo = 2; cadastro(); };
   $('#ok').onclick = async () => {
     $('#ok').disabled = true;
@@ -125,10 +143,12 @@ function cadastro() {
       if (!data.session) { $('#ok').disabled = false; return $('#er').textContent = 'Confirme o e-mail que enviamos, entre de novo e conclua o cadastro.'; }
       session = data.session;
     }
-    const {error: e2} = await sb.from('profiles').insert({id: session.user.id, papel: cad.papel, nome: cad.nm, documento: cad.dc, cidade: cad.ci, uf: cad.uf, telefone: cad.tl, plano: cad.papel + '-' + cad.ciclo});
-    if (e2) { $('#ok').disabled = false; return $('#er').textContent = 'Erro ao salvar o cadastro: ' + e2.message; }
-    Object.keys(cad).forEach(k => delete cad[k]); cad.passo = 1;
-    await carregarPerfil(); toast('Conta criada!'); location.hash = '#feed'; rota();
+    $('#ok').textContent = 'Conferindo dados…';
+    try {
+      const {url} = await fn({acao: 'cadastro', papel: cad.papel, nome: cad.nm, documento: cad.dc, cpf: cad.cp, cidade: cad.ci, uf: cad.uf, telefone: cad.tl, ciclo: cad.ciclo, forma: cad.forma || 'CREDIT_CARD'});
+      Object.keys(cad).forEach(k => delete cad[k]); cad.passo = 1;
+      if (url) location.href = url; else rota();
+    } catch (err) { $('#ok').disabled = false; $('#ok').textContent = `Pagar ${brl(val)}`; $('#er').textContent = err.message; }
   };
 }
 
@@ -273,12 +293,49 @@ async function telaPerfil() {
   const [cicloP] = me.plano.split('-').slice(-1);
   shell(`<div style="display:flex;gap:12px;align-items:center"><div class="av" style="width:56px;height:56px;font-size:22px">${esc(me.nome[0])}</div><div><h2 style="margin:0">${esc(me.nome)}</h2><div class="mut">${PAPEL[me.papel]} · ${esc(me.cidade)}/${esc(me.uf)}</div></div></div>
     <div class="card" style="margin-top:16px"><b>${PLANOS[me.papel].nome} · ${cicloP === 'anual' ? 'anual' : 'mensal'}</b><div class="mut">${me.papel === 'corretor' ? 'CRECI' : 'CNPJ'} ${esc(me.documento)} · WhatsApp ${esc(me.telefone)}</div><div class="mut">Status: ${esc(me.status)}</div></div>
-    <div id="meus"></div><button id="sair" class="sec full" style="margin-top:16px">Sair</button>`, 'perfil');
+    <div id="meus"></div><div id="eq"></div><button id="sair" class="sec full" style="margin-top:16px">Sair</button>`, 'perfil');
   $('#sair').onclick = async () => { await sb.auth.signOut(); me = null; location.hash = ''; rota(); };
+  if (me.admin) painelEquipe($('#eq'));
   if (me.papel !== 'construtora') return;
   const {data = []} = await sb.from('imoveis').select('id,titulo,preco,fotos,video,vendido').eq('owner', me.id).order('created_at', {ascending: false});
   await assinar(data || []);
   $('#meus').innerHTML = `<h3>Meus imóveis (${data.length})</h3><div class="list">${data.map(i => `<a class="item" href="#imovel/${esc(i.id)}" style="color:inherit;text-decoration:none">${i.fotosUrl[0] ? `<img src="${esc(i.fotosUrl[0])}" alt="">` : '<img alt="">'}<div style="flex:1"><b>${esc(i.titulo)}</b><div class="mut">${brl(i.preco)}</div></div><span style="color:${i.vendido ? 'var(--vend)' : 'var(--ok)'};font-weight:600;font-size:14px">${i.vendido ? 'Vendido' : 'Disponível'}</span></a>`).join('') || '<p class="mut">Nenhum ainda. <a href="#publicar">Publicar o primeiro</a></p>'}</div>`;
+}
+
+// ---------- conta ainda não liberada ----------
+function telaStatus() {
+  const T = {
+    pagamento: ['Falta o pagamento', 'Assim que o pagamento for confirmado, sua conta é liberada.'],
+    analise: ['CRECI em análise', 'Pagamento recebido! Nossa equipe confere seu CRECI em até 24h e libera sua conta.'],
+    bloqueado: ['Pagamento em atraso', 'Sua conta foi pausada. Pague a fatura em aberto para voltar a usar.'],
+    recusado: ['Cadastro recusado', 'Não conseguimos confirmar seu CRECI. O valor pago foi devolvido. Fale com a gente se achar que houve engano.']
+  }[me.status] || ['Conta indisponível', ''];
+  shell(`<h2>${T[0]}</h2><p>${T[1]}</p>
+    ${me.pagamento_url ? `<a class="btn full" href="${esc(me.pagamento_url)}">Abrir pagamento</a>` : ''}
+    ${['pagamento','bloqueado'].includes(me.status) ? '<button id="jp" class="sec full" style="margin-top:10px">Já paguei, verificar</button><p id="er" class="err"></p>' : ''}
+    <button id="sair" class="ghost full" style="margin-top:10px">Sair</button>`, 'perfil');
+  $('#sair').onclick = async () => { await sb.auth.signOut(); me = null; location.hash = ''; rota(); };
+  if ($('#jp')) $('#jp').onclick = async () => {
+    $('#jp').disabled = true;
+    try { await fn({acao: 'verificar'}); await rota(); if (me?.status === 'pagamento') toast('Ainda não recebemos. Pix leva alguns segundos; cartão pode levar alguns minutos.'); }
+    catch (err) { $('#er').textContent = err.message; $('#jp').disabled = false; }
+  };
+}
+
+// ---------- equipe: conferir CRECI ----------
+async function painelEquipe(el) {
+  el.innerHTML = '<h3 style="margin-top:24px">Equipe: CRECIs para conferir</h3><div class="list"><p class="mut">Carregando…</p></div>';
+  let lista = [];
+  try { lista = (await fn({acao: 'equipe_listar'})).pendentes; } catch (err) { return el.querySelector('.list').innerHTML = `<p class="err">${esc(err.message)}</p>`; }
+  el.querySelector('.list').innerHTML = lista.map(p => `<div class="card"><b>${esc(p.nome)}</b><div class="mut">CRECI ${esc(p.documento)} · ${esc(p.cidade)}/${esc(p.uf)} · ${esc(p.telefone)}</div>
+    <div class="row" style="margin-top:10px"><button class="red" data-r="${esc(p.id)}">Recusar e devolver</button><button data-a="${esc(p.id)}">Aprovar</button></div></div>`).join('') || '<p class="mut">Nenhum cadastro esperando.</p>';
+  el.querySelectorAll('[data-a],[data-r]').forEach(b => b.onclick = async () => {
+    const aprovar = !!b.dataset.a;
+    if (!confirm(aprovar ? 'Aprovar este corretor?' : 'Recusar e devolver o pagamento?')) return;
+    b.disabled = true;
+    try { await fn({acao: aprovar ? 'equipe_aprovar' : 'equipe_recusar', id: b.dataset.a || b.dataset.r}); toast(aprovar ? 'Aprovado' : 'Recusado e devolvido'); painelEquipe(el); }
+    catch (err) { toast(err.message); b.disabled = false; }
+  });
 }
 
 // ---------- rotas ----------
@@ -294,7 +351,7 @@ async function rota() {
   const session = await carregarPerfil();
   if (!session) return telaEntrar();
   if (!me) { cad.passo = cad.papel ? 3 : 1; cad.em = session.user.email; telaEntrar('criar'); return; } // conta sem perfil (ex.: confirmou o e-mail depois)
-  if (me.status !== 'ativo') return shell('<h2>Cadastro em análise</h2><p>Estamos conferindo seus dados. Avisaremos por e-mail em até 24h.</p>', 'perfil');
+  if (me.status !== 'ativo' && !me.admin) return telaStatus();
   const [r, id] = location.hash.slice(1).split('/');
   ({imovel: () => telaImovel(id), publicar: telaPublicar, agendar: telaAgendar, perfil: telaPerfil}[r] || telaFeed)();
   scrollTo(0, 0);
