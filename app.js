@@ -220,6 +220,11 @@ async function telaFeed() {
   destaques();
   $('#fc').onsubmit = e => { e.preventDefault(); sessionStorage.setItem('cidade', $('#ci').value.trim()); telaFeed(); };
   document.querySelectorAll('[data-t]').forEach(b => b.onclick = () => { sessionStorage.setItem('tipo', b.dataset.t); telaFeed(); });
+  // barra de filtros rola na horizontal: roda do mouse também rola, o escolhido fica à vista, e o esmaecido some no fim
+  const ch = $('.chips'), fim = () => ch.classList.toggle('fim', ch.scrollLeft + ch.clientWidth >= ch.scrollWidth - 2);
+  ch.onwheel = e => { if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) { ch.scrollLeft += e.deltaY; e.preventDefault(); } };
+  ch.onscroll = fim;
+  ch.querySelector('.on')?.scrollIntoView({block: 'nearest', inline: 'center'}); fim();
   let q = sb.from('imoveis').select('*, profiles(nome)').order('created_at', {ascending: false}).limit(50);
   if (cidade) q = q.ilike('cidade', `%${cidade}%`);
   if (tipo === 'Seguindo') q = q.in('owner', [...segue]); else if (tipo) q = q.eq('tipo', tipo);
