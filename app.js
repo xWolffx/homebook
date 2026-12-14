@@ -68,6 +68,9 @@ async function seguir(id, b) {
 const botaoSeguir = id => id === me.id ? '' : `<button class="seguir ${segue.has(id) ? 'on' : ''}" data-seg="${esc(id)}">${segue.has(id) ? 'Seguindo' : 'Seguir'}</button>`;
 const ligarSeguir = el => el.querySelectorAll('[data-seg]').forEach(b => b.onclick = () => seguir(b.dataset.seg, b));
 const inicial = n => esc((n || '?').trim()[0].toUpperCase());
+// foto de perfil (bucket público "avatares"); sem foto, a inicial do nome
+const fotoUrl = f => f ? `${window.HB_URL}/storage/v1/object/public/avatares/${f}` : '';
+const avatar = p => p?.foto ? `<img src="${esc(fotoUrl(p.foto))}" alt="">` : inicial(p?.nome);
 function ha(d) {
   const m = (Date.now() - new Date(d)) / 6e4;
   return m < 60 ? `há ${Math.max(1, m | 0)} min` : m < 1440 ? `há ${m / 60 | 0} h` : m < 43200 ? `há ${m / 1440 | 0} d` : new Date(d).toLocaleDateString('pt-BR');
@@ -76,9 +79,9 @@ function ha(d) {
 async function lateral() {
   const el = $('#lado'); if (!el) return;
   await carregarSegue();
-  const cons = ((await sb.from('profiles').select('id,nome,cidade,uf').eq('papel', 'construtora').limit(30)).data ?? []).filter(p => p.id !== me.id && !segue.has(p.id)).slice(0, 5);
-  el.innerHTML = `<a class="eu" href="#perfil"><span class="av">${inicial(me.nome)}</span><span><b>${esc(me.nome)}</b><span class="mut">${PAPEL[me.papel]} · ${esc(me.cidade)}/${esc(me.uf)}</span></span></a>
-    <h3>Construtoras para seguir</h3>${cons.map(p => `<div class="sug"><a href="#construtora/${esc(p.id)}" class="av">${inicial(p.nome)}</a><a href="#construtora/${esc(p.id)}"><b>${esc(p.nome)}</b><span class="mut">${esc(p.cidade)}/${esc(p.uf)}</span></a>${botaoSeguir(p.id)}</div>`).join('') || '<p class="mut">Você já segue todas as construtoras por enquanto.</p>'}
+  const cons = ((await sb.from('profiles').select('id,nome,cidade,uf,foto').eq('papel', 'construtora').limit(30)).data ?? []).filter(p => p.id !== me.id && !segue.has(p.id)).slice(0, 5);
+  el.innerHTML = `<a class="eu" href="#perfil"><span class="av">${avatar(me)}</span><span><b>${esc(me.nome)}</b><span class="mut">${PAPEL[me.papel]} · ${esc(me.cidade)}/${esc(me.uf)}</span></span></a>
+    <h3>Construtoras para seguir</h3>${cons.map(p => `<div class="sug"><a href="#construtora/${esc(p.id)}" class="av">${avatar(p)}</a><a href="#construtora/${esc(p.id)}"><b>${esc(p.nome)}</b><span class="mut">${esc(p.cidade)}/${esc(p.uf)}</span></a>${botaoSeguir(p.id)}</div>`).join('') || '<p class="mut">Você já segue todas as construtoras por enquanto.</p>'}
     <p class="mut" style="margin-top:24px">homebook · imóveis à venda, direto de quem constrói</p>`;
   ligarSeguir(el);
 }
@@ -225,7 +228,7 @@ async function telaFeed() {
   ch.onwheel = e => { if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) { ch.scrollLeft += e.deltaY; e.preventDefault(); } };
   ch.onscroll = fim;
   ch.querySelector('.on')?.scrollIntoView({block: 'nearest', inline: 'center'}); fim();
-  let q = sb.from('imoveis').select('*, profiles(nome)').order('created_at', {ascending: false}).limit(50);
+  let q = sb.from('imoveis').select('*, profiles(nome,foto)').order('created_at', {ascending: false}).limit(50);
   if (cidade) q = q.ilike('cidade', `%${cidade}%`);
   if (tipo === 'Seguindo') q = q.in('owner', [...segue]); else if (tipo) q = q.eq('tipo', tipo);
   const {data, error} = await q;
@@ -238,7 +241,7 @@ async function telaFeed() {
 function post(i) {
   const desc = i.descricao || '';
   return `<article class="post">
-    <div class="ptop"><a href="#construtora/${esc(i.owner)}" class="av">${inicial(i.profiles?.nome)}</a><div style="flex:1"><a href="#construtora/${esc(i.owner)}"><b>${esc(i.profiles?.nome)}</b></a><div class="mut">${esc(i.cidade)}/${esc(i.uf)} · ${ha(i.created_at)}</div></div>${botaoSeguir(i.owner)}</div>
+    <div class="ptop"><a href="#construtora/${esc(i.owner)}" class="av">${avatar(i.profiles)}</a><div style="flex:1"><a href="#construtora/${esc(i.owner)}"><b>${esc(i.profiles?.nome)}</b></a><div class="mut">${esc(i.cidade)}/${esc(i.uf)} · ${ha(i.created_at)}</div></div>${botaoSeguir(i.owner)}</div>
     <div class="wrap">${galeria(i)}</div>
     <div class="acoes">${me.papel !== 'construtora' ? `<button class="sec" data-sh="${esc(i.id)}">${svg('env')}Enviar ao cliente</button>` : ''}<a class="btn sec" href="#imovel/${esc(i.id)}">Ver detalhes</a></div>
     <div class="corpo"><div class="price">${brl(i.preco)}</div><b>${esc(i.titulo)}</b><div class="facts">${fatos(i)}</div>
@@ -252,13 +255,13 @@ function ligarPosts(el, data) {
 }
 // faixa do topo: construtoras com imóveis, as que publicaram nos últimos 7 dias ganham o anel azul
 async function destaques() {
-  const {data} = await sb.from('imoveis').select('owner,fotos,created_at,profiles(nome)').order('created_at', {ascending: false}).limit(200);
+  const {data} = await sb.from('imoveis').select('owner,fotos,created_at,profiles(nome,foto)').order('created_at', {ascending: false}).limit(200);
   const vistos = new Map();
   for (const i of data ?? []) if (!vistos.has(i.owner)) vistos.set(i.owner, i);
   const lista = [...vistos.values()].slice(0, 15);
   if (!lista.length || !$('#dest')) return $('#dest')?.remove();
   await assinar(lista.map(i => ({...i, fotos: i.fotos.slice(0, 1), video: null}))).then(l => l.forEach((x, n) => lista[n].capa = x.fotosUrl[0]));
-  $('#dest').innerHTML = lista.map(i => `<a href="#construtora/${esc(i.owner)}" class="${Date.now() - new Date(i.created_at) < 7 * 864e5 ? 'novo' : ''}"><span>${i.capa ? `<img src="${esc(i.capa)}" alt="">` : inicial(i.profiles?.nome)}</span><em>${esc(i.profiles?.nome)}</em></a>`).join('');
+  $('#dest').innerHTML = lista.map(i => `<a href="#construtora/${esc(i.owner)}" class="${Date.now() - new Date(i.created_at) < 7 * 864e5 ? 'novo' : ''}"><span>${i.profiles?.foto ? avatar(i.profiles) : i.capa ? `<img src="${esc(i.capa)}" alt="">` : inicial(i.profiles?.nome)}</span><em>${esc(i.profiles?.nome)}</em></a>`).join('');
 }
 
 // ---------- detalhe ----------
@@ -271,7 +274,7 @@ function detalheHtml(i) {
 }
 async function telaImovel(id) {
   shell('<p class="mut">Carregando…</p>', 'feed');
-  const {data: i} = await sb.from('imoveis').select('*, profiles(nome)').eq('id', id).maybeSingle();
+  const {data: i} = await sb.from('imoveis').select('*, profiles(nome,foto)').eq('id', id).maybeSingle();
   if (!i) return shell('<p>Imóvel não encontrado.</p><a href="#feed">Voltar ao feed</a>', 'feed');
   await assinar([i]);
   const dono = i.owner === me.id || me.admin;
@@ -398,7 +401,8 @@ async function perfilTopo(p, el, acao) {
     conta(sb.from('seguidores').select('*', {count: 'exact', head: true}).eq('seguidor', p.id))]);
   await assinar(data);
   const vendidos = data.filter(i => i.vendido).length;
-  el.innerHTML = `<div class="ptopo"><div class="av g">${inicial(p.nome)}</div><div style="flex:1"><h2 style="margin:0">${esc(p.nome)}</h2><div class="mut">${PAPEL[p.papel]} · ${esc(p.cidade)}/${esc(p.uf)}</div></div></div>
+  el.innerHTML = `<div class="ptopo"><div class="av g">${avatar(p)}</div><div style="flex:1"><h2 style="margin:0">${esc(p.nome)}</h2><div class="mut">${PAPEL[p.papel]} · ${esc(p.cidade)}/${esc(p.uf)}</div></div></div>
+    ${p.bio ? `<p class="bio">${esc(p.bio)}</p>` : ''}
     <div class="nums">${ehCons ? `<div><b>${data.length - vendidos}</b>à venda</div><div><b>${vendidos}</b>vendidos</div><div><b>${seguidores}</b>seguidores</div>` : `<div><b>${seguindo}</b>seguindo</div>`}</div>
     ${acao}
     ${ehCons ? (data.length ? `<div class="grade">${data.map(i => `<a href="#imovel/${esc(i.id)}" aria-label="${esc(i.titulo)}${i.vendido ? ' (vendido)' : ''}">${i.fotosUrl[0] ? `<img src="${esc(i.fotosUrl[0])}" alt="" loading="lazy">` : ''}<span>${brl(i.preco)}</span>${i.vendido ? '<span class="v">Vendido</span>' : ''}</a>`).join('')}</div>` : '<p class="mut">Nenhum imóvel publicado ainda.</p>') : ''}`;
@@ -407,7 +411,7 @@ async function perfilTopo(p, el, acao) {
 async function telaConstrutora(id) {
   if (id === me.id) return location.hash = '#perfil';
   shell('<div id="pf"><p class="mut">Carregando…</p></div>', 'feed', '<a href="#feed" class="mut">Voltar</a>');
-  const [{data: p}] = await Promise.all([sb.from('profiles').select('id,papel,nome,cidade,uf').eq('id', id).maybeSingle(), carregarSegue()]);
+  const [{data: p}] = await Promise.all([sb.from('profiles').select('id,papel,nome,cidade,uf,bio,foto').eq('id', id).maybeSingle(), carregarSegue()]);
   if (!p) return $('#pf').innerHTML = '<p>Perfil não encontrado.</p>';
   await perfilTopo(p, $('#pf'), `<div class="acoes">${botaoSeguir(p.id).replace('class="seguir', 'class="seguir grande')}</div>`);
 }
@@ -419,7 +423,51 @@ async function telaPerfil() {
   $('#sair').onclick = async () => { await sb.auth.signOut(); me = null; segue = null; location.hash = ''; rota(); };
   if (me.admin) { painelEquipe($('#eq')); demoBotoes($('#eq')); }
   await carregarSegue();
-  await perfilTopo(me, $('#pf'), me.papel === 'construtora' ? '<div class="acoes"><a class="btn" href="#publicar">Publicar imóvel</a><a class="btn sec" href="#agendar">Agendar fotos</a></div>' : '');
+  await perfilTopo(me, $('#pf'), `<div class="acoes"><a class="btn sec" href="#editar">Editar perfil</a>${me.papel === 'construtora' ? '<a class="btn" href="#publicar">Publicar imóvel</a>' : ''}</div>`);
+}
+
+// ---------- editar perfil ----------
+// reduz a foto para no máximo 512 px (JPEG), para subir rápido e caber no limite de 2 MB
+const reduzir = f => new Promise((ok, erro) => {
+  const img = new Image(); img.onerror = () => erro(new Error('Não consegui abrir essa imagem.'));
+  img.onload = () => { const k = Math.min(1, 512 / Math.max(img.width, img.height)), c = document.createElement('canvas');
+    c.width = img.width * k; c.height = img.height * k; c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+    c.toBlob(b => b ? ok(b) : erro(new Error('Não consegui ler essa imagem.')), 'image/jpeg', 0.85); URL.revokeObjectURL(img.src); };
+  img.src = URL.createObjectURL(f);
+});
+function telaEditar() {
+  let nova = null;
+  shell(`<h2>Editar perfil</h2><form id="f">
+    <div class="ptopo"><div class="av g" id="av">${avatar(me)}</div><label class="btn sec" for="ft" style="margin:0">Trocar foto<input id="ft" type="file" accept="image/jpeg,image/png,image/webp" style="position:absolute;width:1px;height:1px;opacity:0"></label></div>
+    <label for="nm">${me.papel === 'corretor' ? 'Nome' : 'Nome da empresa'}</label><input id="nm" required minlength="2" maxlength="120" value="${esc(me.nome)}">
+    <label for="bi">Sobre${me.papel === 'construtora' ? ' a construtora' : ' você'}</label><textarea id="bi" maxlength="300" placeholder="${me.papel === 'construtora' ? 'Ex.: Construímos casas de alto padrão em Curitiba e região desde 2010.' : 'Ex.: Corretor há 8 anos, especialista em imóveis na região sul.'}">${esc(me.bio)}</textarea><div class="mut" id="cb"></div>
+    <label for="tl">WhatsApp</label><input id="tl" required type="tel" value="${esc(me.telefone)}">
+    <div class="row"><div><label for="ci">Cidade</label><input id="ci" required minlength="2" maxlength="80" value="${esc(me.cidade)}"></div><div><label for="uf">Estado</label><select id="uf">${UFS.map(u => `<option ${u === me.uf ? 'selected' : ''}>${u}</option>`).join('')}</select></div></div>
+    <p id="er" class="err"></p><div class="row" style="margin-top:12px"><a class="btn sec" href="#perfil">Cancelar</a><button id="ok">Salvar</button></div></form>`, 'perfil');
+  const conta = () => $('#cb').textContent = `${$('#bi').value.length} de 300`; conta(); $('#bi').oninput = conta;
+  $('#ft').onchange = async () => {
+    const f = $('#ft').files[0]; if (!f) return;
+    try { nova = await reduzir(f); $('#av').innerHTML = `<img src="${URL.createObjectURL(nova)}" alt="">`; $('#er').textContent = ''; }
+    catch (err) { $('#er').textContent = err.message; }
+  };
+  $('#f').onsubmit = async e => {
+    e.preventDefault();
+    if ($('#tl').value.replace(/\D/g, '').length < 10) return $('#er').textContent = 'WhatsApp com DDD, por favor.';
+    const ok = $('#ok'); ok.disabled = true; ok.textContent = 'Salvando…';
+    try {
+      const dados = {nome: $('#nm').value.trim(), bio: $('#bi').value.trim() || null, telefone: $('#tl').value.trim(), cidade: $('#ci').value.trim(), uf: $('#uf').value};
+      if (nova) {
+        dados.foto = `${me.id}/${Date.now()}.jpg`;
+        const {error} = await sb.storage.from('avatares').upload(dados.foto, nova, {contentType: 'image/jpeg'});
+        if (error) throw error;
+      }
+      const {error} = await sb.from('profiles').update(dados).eq('id', me.id);
+      if (error) throw error;
+      // só apaga a foto antiga depois que a nova ficou salva no perfil
+      if (nova && me.foto) await sb.storage.from('avatares').remove([me.foto]);
+      Object.assign(me, dados); toast('Perfil salvo'); location.hash = '#perfil';
+    } catch (err) { ok.disabled = false; ok.textContent = 'Salvar'; $('#er').textContent = 'Não deu para salvar: ' + err.message; }
+  };
 }
 
 // ---------- conta ainda não liberada ----------
@@ -487,7 +535,7 @@ async function rota() {
   if (!me) { cad.passo = cad.papel ? 3 : 1; cad.em = session.user.email; telaEntrar('criar'); return; } // conta sem perfil (ex.: confirmou o e-mail depois)
   if (me.status !== 'ativo' && !me.admin) return telaStatus();
   const [r, id] = location.hash.slice(1).split('/');
-  ({imovel: () => telaImovel(id), construtora: () => telaConstrutora(id), publicar: telaPublicar, agendar: telaAgendar, perfil: telaPerfil}[r] || telaFeed)();
+  ({imovel: () => telaImovel(id), construtora: () => telaConstrutora(id), editar: telaEditar, publicar: telaPublicar, agendar: telaAgendar, perfil: telaPerfil}[r] || telaFeed)();
   scrollTo(0, 0);
 }
 addEventListener('hashchange', rota);
