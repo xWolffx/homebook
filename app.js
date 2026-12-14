@@ -12,7 +12,7 @@ async function assinar(lista) {
   lista.forEach(i => { i.fotosUrl = i.fotos.map(f => m[f]).filter(Boolean); i.videoUrl = i.video && m[i.video]; });
   return lista;
 }
-const LOGO = '<img src="logo.svg" alt="homebook">';
+const LOGO = '<h1><img src="logo.svg" alt="homebook"></h1>';
 const PAPEL = {construtora:'Construtora', corretor:'Corretor', imobiliaria:'Imobiliária'};
 const UFS = 'AC AL AP AM BA CE DF ES GO MA MT MS MG PA PB PR PE PI RJ RN RS RO RR SC SP SE TO'.split(' ');
 // preços aprovados pelo usuário (MEMORY.md); anual = paga 10 meses, usa 12
@@ -80,7 +80,9 @@ function formEntrar() {
     <p id="er" class="err"></p><button class="full">Entrar</button></form>`;
   $('#f').onsubmit = async e => {
     e.preventDefault();
+    const bt = e.target.querySelector('button'); bt.disabled = true;
     const {error} = await sb.auth.signInWithPassword({email: $('#em').value, password: $('#pw').value});
+    bt.disabled = false;
     if (error) return $('#er').textContent = error.message.includes('confirmed') ? 'Confirme seu e-mail antes de entrar.' : 'E-mail ou senha incorretos.';
     rota();
   };
@@ -90,14 +92,14 @@ const cad = {passo: 1};
 function cadastro() {
   const box = $('#box');
   if (cad.passo === 1) {
-    box.innerHTML = `<h3>Você é…</h3><div class="choice">${Object.entries(PAPEL).map(([k,t]) =>
+    box.innerHTML = `<h2>Você é…</h2><div class="choice">${Object.entries(PAPEL).map(([k,t]) =>
       `<button data-k="${k}" class="${cad.papel===k?'on':''}"><b>${t}</b><span class="mut">${k==='corretor'?'Cadastro com CRECI':'Cadastro com CNPJ'}</span></button>`).join('')}</div>`;
     box.querySelectorAll('[data-k]').forEach(b => b.onclick = () => { cad.papel = b.dataset.k; cad.passo = 2; cadastro(); });
     return;
   }
   if (cad.passo === 2) {
     const creci = cad.papel === 'corretor';
-    box.innerHTML = `<form id="f"><h3>${PAPEL[cad.papel]}: seus dados</h3>
+    box.innerHTML = `<form id="f"><h2>${PAPEL[cad.papel]}: seus dados</h2>
       <label for="nm">${creci ? 'Nome completo' : 'Nome da empresa'}</label><input id="nm" required>
       <label for="dc">${creci ? 'CRECI' : 'CNPJ'}</label><input id="dc" required inputmode="${creci?'text':'numeric'}" placeholder="${creci?'12345-F':'00.000.000/0000-00'}">
       ${creci ? '<label for="cp">CPF (para a cobrança)</label><input id="cp" required inputmode="numeric" placeholder="000.000.000-00">' : ''}
@@ -122,11 +124,11 @@ function cadastro() {
   const p = PLANOS[cad.papel];
   cad.ciclo ??= 'mensal';
   const val = cad.ciclo === 'mensal' ? p.mensal : p.mensal * 10;
-  box.innerHTML = `<h3>Plano e pagamento</h3>
+  box.innerHTML = `<h2>Plano e pagamento</h2>
     <div class="card"><b>${p.nome}</b><div class="price">${brl(p.mensal)}<span class="mut">/mês</span></div><p class="mut">${p.obs}</p></div>
     <div class="choice"><button data-c="mensal" class="${cad.ciclo==='mensal'?'on':''}"><b>Mensal</b><span class="mut">${brl(p.mensal)} por mês</span></button>
     <button data-c="anual" class="${cad.ciclo==='anual'?'on':''}"><b>Anual</b><span class="mut">${brl(p.mensal*10)} por ano (paga 10, usa 12)</span></button></div>
-    <h3 style="margin-top:16px">Forma de pagamento</h3>
+    <h2 style="margin-top:16px">Forma de pagamento</h2>
     <div class="choice"><button data-f="CREDIT_CARD" class="${cad.forma!=='PIX'?'on':''}"><b>Cartão de crédito</b><span class="mut">Cobrança automática, sem se preocupar</span></button>
     <button data-f="PIX" class="${cad.forma==='PIX'?'on':''}"><b>Pix</b><span class="mut">Você recebe a cobrança a cada ${cad.ciclo==='anual'?'ano':'mês'}</span></button></div>
     <p class="mut">${cad.papel==='corretor'?'Depois do pagamento, nossa equipe confere seu CRECI em até 24h. Se for recusado, devolvemos o valor.':'Conferimos seu CNPJ na Receita Federal antes da cobrança.'} O pagamento é feito na página segura do Asaas.</p>
@@ -156,7 +158,7 @@ function cadastro() {
 // ---------- feed ----------
 function galeria(i) {
   const fotos = i.fotosUrl;
-  return `<div class="gal">${fotos.length ? fotos.map(f => `<img src="${esc(f)}" alt="" loading="lazy">`).join('') : '<div class="empty">Sem fotos</div>'}</div>
+  return `<div class="gal" tabindex="0" role="region" aria-label="Fotos: ${esc(i.titulo)}">${fotos.length ? fotos.map((f, n) => `<img src="${esc(f)}" alt="Foto ${n + 1} de ${fotos.length}" loading="${n ? 'lazy' : 'eager'}">`).join('') : '<div class="empty">Sem fotos</div>'}</div>
   ${i.vendido ? '<span class="badge v">Vendido</span>' : '<span class="badge">Disponível</span>'}${i.selo ? '<span class="selo">Fotos homebook</span>' : ''}${fotos.length > 1 ? `<span class="count">${fotos.length} fotos</span>` : ''}`;
 }
 const fatos = i => [i.tipo, i.quartos && i.quartos + ' quartos', i.area && i.area + ' m²', [i.bairro, i.cidade + '/' + i.uf].filter(Boolean).join(', ')].filter(Boolean).map(esc).map(t => `<span>${t}</span>`).join('');
@@ -206,8 +208,11 @@ async function telaImovel(id) {
   };
   if ($('#ap')) $('#ap').onclick = async () => {
     if (!confirm('Apagar este imóvel?')) return;
+    const {error} = await sb.from('imoveis').delete().eq('id', i.id);
+    if (error) return toast('Não deu para apagar: ' + error.message);
+    // apaga as fotos só depois do imóvel, para não deixar um anúncio sem fotos se algo falhar
     if (i.fotos.length || i.video) await sb.storage.from('midia').remove([...i.fotos, i.video].filter(Boolean));
-    await sb.from('imoveis').delete().eq('id', i.id); location.hash = '#perfil';
+    location.hash = '#perfil';
   };
 }
 
@@ -269,7 +274,7 @@ async function telaAgendar() {
   if (me.papel !== 'construtora') return shell('<p>Agendamento é para construtoras.</p>', 'feed');
   const ini = new Date(); ini.setDate(1);
   const mes = `${ini.getFullYear()}-${String(ini.getMonth() + 1).padStart(2, '0')}`;
-  const {data: ags = []} = await sb.from('agendamentos').select('*').order('data');
+  const ags = (await sb.from('agendamentos').select('*').order('data')).data ?? [];
   const usados = ags.filter(a => a.data.startsWith(mes) && a.status !== 'cancelado').length;
   const amanha = new Date(Date.now() + 864e5); const min = `${amanha.getFullYear()}-${String(amanha.getMonth()+1).padStart(2,'0')}-${String(amanha.getDate()).padStart(2,'0')}`;
   shell(`<h2>Agendar fotos e vídeo</h2>
@@ -298,8 +303,8 @@ async function telaPerfil() {
   $('#sair').onclick = async () => { await sb.auth.signOut(); me = null; location.hash = ''; rota(); };
   if (me.admin) painelEquipe($('#eq'));
   if (me.papel !== 'construtora') return;
-  const {data = []} = await sb.from('imoveis').select('id,titulo,preco,fotos,video,vendido').eq('owner', me.id).order('created_at', {ascending: false});
-  await assinar(data || []);
+  const data = (await sb.from('imoveis').select('id,titulo,preco,fotos,video,vendido').eq('owner', me.id).order('created_at', {ascending: false})).data ?? [];
+  await assinar(data);
   $('#meus').innerHTML = `<h3>Meus imóveis (${data.length})</h3><div class="list">${data.map(i => `<a class="item" href="#imovel/${esc(i.id)}" style="color:inherit;text-decoration:none">${i.fotosUrl[0] ? `<img src="${esc(i.fotosUrl[0])}" alt="">` : '<img alt="">'}<div style="flex:1"><b>${esc(i.titulo)}</b><div class="mut">${brl(i.preco)}</div></div><span style="color:${i.vendido ? 'var(--vend)' : 'var(--ok)'};font-weight:600;font-size:14px">${i.vendido ? 'Vendido' : 'Disponível'}</span></a>`).join('') || '<p class="mut">Nenhum ainda. <a href="#publicar">Publicar o primeiro</a></p>'}</div>`;
 }
 

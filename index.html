@@ -13,14 +13,18 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Outfit:wght@600;700&display=swap" rel="stylesheet">
 <style>
-:root{--azul:#2563EB;--escuro:#1E3A8A;--claro:#DBE6FD;--bg:#fff;--ink:#0f172a;--mut:#64748b;--line:#e2e8f0;--vend:#dc2626;--ok:#16a34a}
+:root{--azul:#2563EB;--escuro:#1E3A8A;--claro:#DBE6FD;--bg:#fff;--ink:#0f172a;--mut:#475569;--line:#e2e8f0;--vend:#dc2626;--ok:#15803d}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:#f1f5f9;color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif}
 #app{max-width:520px;margin:0 auto;min-height:100vh;background:var(--bg);padding-bottom:calc(76px + env(safe-area-inset-bottom))}
 h1,h2,h3{font-family:Outfit,Inter,sans-serif;color:var(--escuro);line-height:1.1;margin:0 0 12px}
 h1{font-size:28px}h2{font-size:22px}h3{font-size:18px}
 header{position:sticky;top:0;z-index:5;background:#fff;border-bottom:1px solid var(--line);padding:calc(10px + env(safe-area-inset-top)) 16px 10px;display:flex;align-items:center;gap:10px}
-header img{height:30px}
+header img{height:30px;display:block}
+header h1{margin:0}
+header a.mut{padding:12px 4px}
+#box h2{font-size:18px}
+.gal:focus-visible{outline:3px solid var(--azul);outline-offset:-3px}
 header .sp{flex:1}
 main{padding:16px}
 a{color:var(--azul)}
@@ -31,7 +35,7 @@ input:focus,select:focus,textarea:focus,button:focus-visible{outline:3px solid v
 button,.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:46px;padding:0 18px;font:600 16px Inter,sans-serif;border-radius:12px;border:0;background:var(--azul);color:#fff;cursor:pointer;text-decoration:none}
 button.sec,.btn.sec{background:var(--claro);color:var(--escuro)}
 button.ghost{background:none;color:var(--azul);padding:0 8px}
-button.red{background:#fee2e2;color:var(--vend)}
+button.red{background:#fee2e2;color:#b91c1c}
 button:disabled{opacity:.6}
 .full{width:100%}
 .row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
