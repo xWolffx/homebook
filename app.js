@@ -44,8 +44,43 @@ function shell(html, tab, right = '') {
   const links = [['feed','Início','feed']];
   if (me?.papel === 'construtora') links.push(['publicar','Publicar','mais'], ['agendar','Agendar fotos','cal']);
   links.push(['perfil','Perfil','user']);
-  app.innerHTML = `<header>${LOGO}<span class="sp"></span>${right}</header><main>${html}</main>
-    <nav><div>${links.map(([h,t,i]) => h === 'publicar' ? `<a href="#${h}" class="mais" aria-label="${t}">${svg(i)}</a>` : `<a href="#${h}" class="${tab===h?'on':''}" ${tab===h?'aria-current="page"':''}>${svg(i)}${t}</a>`).join('')}</div></nav>`;
+  // celular: barra flutuante embaixo; computador (CSS): menu à esquerda e sugestões à direita
+  app.innerHTML = `<nav aria-label="Menu"><a href="#feed" class="marca"><img src="logo.svg" alt="homebook"></a><div>${links.map(([h,t,i]) => `<a href="#${h}" class="${h==='publicar'?'mais':''} ${tab===h?'on':''}" ${tab===h?'aria-current="page"':''}>${svg(i)}<span>${t}</span></a>`).join('')}</div></nav>
+    <div class="centro"><header>${LOGO}<span class="sp"></span>${right}</header><main>${html}</main></div><aside id="lado"></aside>`;
+  if (me && matchMedia('(min-width: 1000px)').matches) lateral();
+}
+
+// ---------- seguir construtoras ----------
+let segue = null; // ids que eu sigo
+async function carregarSegue() {
+  segue ??= new Set(((await sb.from('seguidores').select('seguido').eq('seguidor', me.id)).data ?? []).map(r => r.seguido));
+  return segue;
+}
+async function seguir(id, b) {
+  b.disabled = true;
+  const sigo = segue.has(id);
+  const {error} = sigo ? await sb.from('seguidores').delete().eq('seguidor', me.id).eq('seguido', id) : await sb.from('seguidores').insert({seguido: id});
+  b.disabled = false;
+  if (error) return toast('Não deu certo. Tente de novo.');
+  sigo ? segue.delete(id) : segue.add(id);
+  document.querySelectorAll(`[data-seg="${id}"]`).forEach(x => { x.textContent = sigo ? 'Seguir' : 'Seguindo'; x.classList.toggle('on', !sigo); });
+}
+const botaoSeguir = id => id === me.id ? '' : `<button class="seguir ${segue.has(id) ? 'on' : ''}" data-seg="${esc(id)}">${segue.has(id) ? 'Seguindo' : 'Seguir'}</button>`;
+const ligarSeguir = el => el.querySelectorAll('[data-seg]').forEach(b => b.onclick = () => seguir(b.dataset.seg, b));
+const inicial = n => esc((n || '?').trim()[0].toUpperCase());
+function ha(d) {
+  const m = (Date.now() - new Date(d)) / 6e4;
+  return m < 60 ? `há ${Math.max(1, m | 0)} min` : m < 1440 ? `há ${m / 60 | 0} h` : m < 43200 ? `há ${m / 1440 | 0} d` : new Date(d).toLocaleDateString('pt-BR');
+}
+// coluna da direita no computador: eu + construtoras para seguir
+async function lateral() {
+  const el = $('#lado'); if (!el) return;
+  await carregarSegue();
+  const cons = ((await sb.from('profiles').select('id,nome,cidade,uf').eq('papel', 'construtora').limit(30)).data ?? []).filter(p => p.id !== me.id && !segue.has(p.id)).slice(0, 5);
+  el.innerHTML = `<a class="eu" href="#perfil"><span class="av">${inicial(me.nome)}</span><span><b>${esc(me.nome)}</b><span class="mut">${PAPEL[me.papel]} · ${esc(me.cidade)}/${esc(me.uf)}</span></span></a>
+    <h3>Construtoras para seguir</h3>${cons.map(p => `<div class="sug"><a href="#construtora/${esc(p.id)}" class="av">${inicial(p.nome)}</a><a href="#construtora/${esc(p.id)}"><b>${esc(p.nome)}</b><span class="mut">${esc(p.cidade)}/${esc(p.uf)}</span></a>${botaoSeguir(p.id)}</div>`).join('') || '<p class="mut">Você já segue todas as construtoras por enquanto.</p>'}
+    <p class="mut" style="margin-top:24px">homebook · imóveis à venda, direto de quem constrói</p>`;
+  ligarSeguir(el);
 }
 
 // ---------- validação ----------
@@ -177,23 +212,48 @@ const TIPOS = ['Casa', 'Apartamento', 'Sobrado', 'Terreno', 'Sala comercial', 'G
 async function telaFeed() {
   const cidade = sessionStorage.getItem('cidade') ?? me.cidade;
   const tipo = sessionStorage.getItem('tipo') || '';
-  shell(`<form id="fc" class="cidade"><input id="ci" placeholder="Qual cidade?" value="${esc(cidade)}" aria-label="Cidade"><button>Buscar</button></form>
-    <div class="chips" role="group" aria-label="Tipo de imóvel">${['', ...TIPOS].map(t => `<button data-t="${t}" class="${t === tipo ? 'on' : ''}" aria-pressed="${t === tipo}">${t || 'Tudo'}</button>`).join('')}</div>
+  await carregarSegue();
+  shell(`<div id="dest" class="destaques" aria-label="Construtoras"></div>
+    <form id="fc" class="cidade"><input id="ci" placeholder="Qual cidade?" value="${esc(cidade)}" aria-label="Cidade"><button>Buscar</button></form>
+    <div class="chips" role="group" aria-label="Filtro">${['', 'Seguindo', ...TIPOS].map(t => `<button data-t="${t}" class="${t === tipo ? 'on' : ''}" aria-pressed="${t === tipo}">${t || 'Tudo'}</button>`).join('')}</div>
     <div id="lista"><p class="mut">Carregando…</p></div>`, 'feed');
+  destaques();
   $('#fc').onsubmit = e => { e.preventDefault(); sessionStorage.setItem('cidade', $('#ci').value.trim()); telaFeed(); };
   document.querySelectorAll('[data-t]').forEach(b => b.onclick = () => { sessionStorage.setItem('tipo', b.dataset.t); telaFeed(); });
   let q = sb.from('imoveis').select('*, profiles(nome)').order('created_at', {ascending: false}).limit(50);
   if (cidade) q = q.ilike('cidade', `%${cidade}%`);
-  if (tipo) q = q.eq('tipo', tipo);
+  if (tipo === 'Seguindo') q = q.in('owner', [...segue]); else if (tipo) q = q.eq('tipo', tipo);
   const {data, error} = await q;
   if (error) return $('#lista').innerHTML = `<p class="err">${esc(error.message)}</p>`;
   await assinar(data);
-  const envia = me.papel !== 'construtora';
-  $('#lista').innerHTML = data.length ? data.map(i => `<article class="post"><div class="wrap">${galeria(i)}
-    <div class="info"><a href="#imovel/${esc(i.id)}"><div class="price">${brl(i.preco)}</div><b>${esc(i.titulo)}</b><div class="facts">${fatos(i)}</div><div class="facts">${esc(i.profiles?.nome)}</div></a>
-    ${envia ? `<button class="fab" data-sh="${esc(i.id)}" aria-label="Enviar para cliente: ${esc(i.titulo)}">${svg('env')}</button>` : ''}</div></div>
-  </article>`).join('') : `<p class="mut">Nenhum imóvel${cidade ? ' em ' + esc(cidade) : ''}${tipo ? ' do tipo ' + esc(tipo) : ''} ainda. ${cidade || tipo ? 'Tente tirar os filtros para ver mais.' : ''}</p>`;
-  document.querySelectorAll('[data-sh]').forEach(b => b.onclick = () => compartilhar(data.find(i => i.id === b.dataset.sh)));
+  $('#lista').innerHTML = data.length ? data.map(post).join('') : `<p class="mut">Nenhum imóvel${tipo === 'Seguindo' ? ' das construtoras que você segue' : ''}${cidade ? ' em ' + esc(cidade) : ''}${tipo && tipo !== 'Seguindo' ? ' do tipo ' + esc(tipo) : ''} ainda. ${cidade || tipo ? 'Tente tirar os filtros para ver mais.' : ''}</p>`;
+  ligarPosts($('#lista'), data);
+}
+// um imóvel no feed: quem publicou, fotos, ações e a descrição embaixo
+function post(i) {
+  const desc = i.descricao || '';
+  return `<article class="post">
+    <div class="ptop"><a href="#construtora/${esc(i.owner)}" class="av">${inicial(i.profiles?.nome)}</a><div style="flex:1"><a href="#construtora/${esc(i.owner)}"><b>${esc(i.profiles?.nome)}</b></a><div class="mut">${esc(i.cidade)}/${esc(i.uf)} · ${ha(i.created_at)}</div></div>${botaoSeguir(i.owner)}</div>
+    <div class="wrap">${galeria(i)}</div>
+    <div class="acoes">${me.papel !== 'construtora' ? `<button class="sec" data-sh="${esc(i.id)}">${svg('env')}Enviar ao cliente</button>` : ''}<a class="btn sec" href="#imovel/${esc(i.id)}">Ver detalhes</a></div>
+    <div class="corpo"><div class="price">${brl(i.preco)}</div><b>${esc(i.titulo)}</b><div class="facts">${fatos(i)}</div>
+    ${desc ? `<p class="desc">${esc(desc)}</p>${desc.length > 120 ? `<button class="ghost mais-txt">mais</button>` : ''}` : ''}</div>
+  </article>`;
+}
+function ligarPosts(el, data) {
+  el.querySelectorAll('[data-sh]').forEach(b => b.onclick = () => compartilhar(data.find(i => i.id === b.dataset.sh)));
+  el.querySelectorAll('.mais-txt').forEach(b => b.onclick = () => { b.previousElementSibling.classList.add('aberta'); b.remove(); });
+  ligarSeguir(el);
+}
+// faixa do topo: construtoras com imóveis, as que publicaram nos últimos 7 dias ganham o anel azul
+async function destaques() {
+  const {data} = await sb.from('imoveis').select('owner,fotos,created_at,profiles(nome)').order('created_at', {ascending: false}).limit(200);
+  const vistos = new Map();
+  for (const i of data ?? []) if (!vistos.has(i.owner)) vistos.set(i.owner, i);
+  const lista = [...vistos.values()].slice(0, 15);
+  if (!lista.length || !$('#dest')) return $('#dest')?.remove();
+  await assinar(lista.map(i => ({...i, fotos: i.fotos.slice(0, 1), video: null}))).then(l => l.forEach((x, n) => lista[n].capa = x.fotosUrl[0]));
+  $('#dest').innerHTML = lista.map(i => `<a href="#construtora/${esc(i.owner)}" class="${Date.now() - new Date(i.created_at) < 7 * 864e5 ? 'novo' : ''}"><span>${i.capa ? `<img src="${esc(i.capa)}" alt="">` : inicial(i.profiles?.nome)}</span><em>${esc(i.profiles?.nome)}</em></a>`).join('');
 }
 
 // ---------- detalhe ----------
@@ -210,7 +270,7 @@ async function telaImovel(id) {
   if (!i) return shell('<p>Imóvel não encontrado.</p><a href="#feed">Voltar ao feed</a>', 'feed');
   await assinar([i]);
   const dono = i.owner === me.id || me.admin;
-  shell(detalheHtml(i) + `<p class="mut">Publicado por ${esc(i.profiles?.nome)}</p>
+  shell(detalheHtml(i) + `<p class="mut">Publicado por <a href="#construtora/${esc(i.owner)}">${esc(i.profiles?.nome)}</a> · ${ha(i.created_at)}</p>
     ${dono ? `<div class="card"><b>Status</b><p class="mut">Só você (construtora) pode mudar.</p><button id="vd" class="${i.vendido ? 'sec' : 'red'} full">${i.vendido ? 'Marcar como disponível' : 'Marcar como vendido'}</button>
       <button id="ap" class="ghost full" style="margin-top:8px">Apagar imóvel</button></div>` : ''}
     ${me.papel !== 'construtora' ? `<p class="mut">O cliente vê fotos, vídeo e o seu contato, sem precisar de conta.</p><div class="acao"><button id="sh">${svg('env')}Enviar para cliente</button></div>` : ''}`,
@@ -323,19 +383,38 @@ async function telaAgendar() {
 }
 
 // ---------- perfil ----------
-async function telaPerfil() {
-  const [cicloP] = me.plano.split('-').slice(-1);
-  shell(`<div style="display:flex;gap:12px;align-items:center"><div class="av" style="width:56px;height:56px;font-size:22px">${esc(me.nome[0])}</div><div><h2 style="margin:0">${esc(me.nome)}</h2><div class="mut">${PAPEL[me.papel]} · ${esc(me.cidade)}/${esc(me.uf)}</div></div></div>
-    <div class="card" style="margin-top:16px"><b>${PLANOS[me.papel].nome} · ${cicloP === 'anual' ? 'anual' : 'mensal'}</b><div class="mut">${me.papel === 'corretor' ? 'CRECI' : 'CNPJ'} ${esc(me.documento)} · WhatsApp ${esc(me.telefone)}</div><div class="mut">Status: ${esc(me.status)}</div></div>
-    <div id="meus"></div><div id="eq"></div><button id="sair" class="sec full" style="margin-top:16px">Sair</button>`, 'perfil');
-  $('#sair').onclick = async () => { await sb.auth.signOut(); me = null; location.hash = ''; rota(); };
-  if (me.admin) { painelEquipe($('#eq')); demoBotoes($('#eq')); }
-  if (me.papel !== 'construtora') return;
-  const data = (await sb.from('imoveis').select('id,titulo,preco,fotos,video,vendido').eq('owner', me.id).order('created_at', {ascending: false})).data ?? [];
+// cabeçalho de perfil (meu ou de uma construtora) com números e grade de imóveis
+async function perfilTopo(p, el, acao) {
+  const conta = async q => (await q).count ?? 0;
+  const ehCons = p.papel === 'construtora';
+  const [data, seguidores, seguindo] = await Promise.all([
+    ehCons ? sb.from('imoveis').select('id,titulo,preco,fotos,video,vendido').eq('owner', p.id).order('created_at', {ascending: false}).then(r => r.data ?? []) : [],
+    conta(sb.from('seguidores').select('*', {count: 'exact', head: true}).eq('seguido', p.id)),
+    conta(sb.from('seguidores').select('*', {count: 'exact', head: true}).eq('seguidor', p.id))]);
   await assinar(data);
   const vendidos = data.filter(i => i.vendido).length;
-  $('#meus').innerHTML = `<div class="row3" style="margin:4px 0 12px"><div class="card" style="margin:0;padding:10px 12px"><b class="price" style="font-size:20px">${data.length - vendidos}</b><div class="mut">à venda</div></div><div class="card" style="margin:0;padding:10px 12px"><b class="price" style="font-size:20px">${vendidos}</b><div class="mut">vendidos</div></div><a class="btn" href="#publicar" style="min-height:0;border-radius:18px;padding:0 8px">Publicar</a></div>
-    <h3>Meus imóveis</h3>${data.length ? `<div class="grade">${data.map(i => `<a href="#imovel/${esc(i.id)}" aria-label="${esc(i.titulo)}${i.vendido ? ' (vendido)' : ''}">${i.fotosUrl[0] ? `<img src="${esc(i.fotosUrl[0])}" alt="" loading="lazy">` : ''}<span>${brl(i.preco)}</span>${i.vendido ? '<span class="v">Vendido</span>' : ''}</a>`).join('')}</div>` : '<p class="mut">Nenhum ainda. <a href="#publicar">Publicar o primeiro</a></p>'}`;
+  el.innerHTML = `<div class="ptopo"><div class="av g">${inicial(p.nome)}</div><div style="flex:1"><h2 style="margin:0">${esc(p.nome)}</h2><div class="mut">${PAPEL[p.papel]} · ${esc(p.cidade)}/${esc(p.uf)}</div></div></div>
+    <div class="nums">${ehCons ? `<div><b>${data.length - vendidos}</b>à venda</div><div><b>${vendidos}</b>vendidos</div><div><b>${seguidores}</b>seguidores</div>` : `<div><b>${seguindo}</b>seguindo</div>`}</div>
+    ${acao}
+    ${ehCons ? (data.length ? `<div class="grade">${data.map(i => `<a href="#imovel/${esc(i.id)}" aria-label="${esc(i.titulo)}${i.vendido ? ' (vendido)' : ''}">${i.fotosUrl[0] ? `<img src="${esc(i.fotosUrl[0])}" alt="" loading="lazy">` : ''}<span>${brl(i.preco)}</span>${i.vendido ? '<span class="v">Vendido</span>' : ''}</a>`).join('')}</div>` : '<p class="mut">Nenhum imóvel publicado ainda.</p>') : ''}`;
+  ligarSeguir(el);
+}
+async function telaConstrutora(id) {
+  if (id === me.id) return location.hash = '#perfil';
+  shell('<div id="pf"><p class="mut">Carregando…</p></div>', 'feed', '<a href="#feed" class="mut">Voltar</a>');
+  const [{data: p}] = await Promise.all([sb.from('profiles').select('id,papel,nome,cidade,uf').eq('id', id).maybeSingle(), carregarSegue()]);
+  if (!p) return $('#pf').innerHTML = '<p>Perfil não encontrado.</p>';
+  await perfilTopo(p, $('#pf'), `<div class="acoes">${botaoSeguir(p.id).replace('class="seguir', 'class="seguir grande')}</div>`);
+}
+async function telaPerfil() {
+  const [cicloP] = me.plano.split('-').slice(-1);
+  shell(`<div id="pf"><p class="mut">Carregando…</p></div>
+    <div class="card" style="margin-top:16px"><b>${PLANOS[me.papel].nome} · ${cicloP === 'anual' ? 'anual' : 'mensal'}</b><div class="mut">${me.papel === 'corretor' ? 'CRECI' : 'CNPJ'} ${esc(me.documento)} · WhatsApp ${esc(me.telefone)}</div><div class="mut">Status: ${esc(me.status)}</div></div>
+    <div id="eq"></div><button id="sair" class="sec full" style="margin-top:16px">Sair</button>`, 'perfil');
+  $('#sair').onclick = async () => { await sb.auth.signOut(); me = null; segue = null; location.hash = ''; rota(); };
+  if (me.admin) { painelEquipe($('#eq')); demoBotoes($('#eq')); }
+  await carregarSegue();
+  await perfilTopo(me, $('#pf'), me.papel === 'construtora' ? '<div class="acoes"><a class="btn" href="#publicar">Publicar imóvel</a><a class="btn sec" href="#agendar">Agendar fotos</a></div>' : '');
 }
 
 // ---------- conta ainda não liberada ----------
@@ -391,6 +470,7 @@ async function painelEquipe(el) {
 async function carregarPerfil() {
   const {data: {session}} = await sb.auth.getSession();
   const p = session && (await sb.rpc('meu_perfil')).data;
+  if (p?.id !== me?.id) segue = null;
   me = p?.id ? p : null;
   return session;
 }
@@ -402,7 +482,7 @@ async function rota() {
   if (!me) { cad.passo = cad.papel ? 3 : 1; cad.em = session.user.email; telaEntrar('criar'); return; } // conta sem perfil (ex.: confirmou o e-mail depois)
   if (me.status !== 'ativo' && !me.admin) return telaStatus();
   const [r, id] = location.hash.slice(1).split('/');
-  ({imovel: () => telaImovel(id), publicar: telaPublicar, agendar: telaAgendar, perfil: telaPerfil}[r] || telaFeed)();
+  ({imovel: () => telaImovel(id), construtora: () => telaConstrutora(id), publicar: telaPublicar, agendar: telaAgendar, perfil: telaPerfil}[r] || telaFeed)();
   scrollTo(0, 0);
 }
 addEventListener('hashchange', rota);
