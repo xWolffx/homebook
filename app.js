@@ -81,7 +81,8 @@ function formEntrar() {
   $('#f').onsubmit = async e => {
     e.preventDefault();
     const {error} = await sb.auth.signInWithPassword({email: $('#em').value, password: $('#pw').value});
-    if (error) $('#er').textContent = error.message.includes('confirmed') ? 'Confirme seu e-mail antes de entrar.' : 'E-mail ou senha incorretos.';
+    if (error) return $('#er').textContent = error.message.includes('confirmed') ? 'Confirme seu e-mail antes de entrar.' : 'E-mail ou senha incorretos.';
+    rota();
   };
 }
 
