@@ -32,9 +32,11 @@ async function fn(body) {
 const toast = t => { const d = document.createElement('div'); d.className = 'toast'; d.textContent = t; document.body.append(d); setTimeout(() => d.remove(), 2600); };
 const ico = {
   feed:'<path d="M3 11 12 4l9 7v9h-6v-6H9v6H3z"/>',
-  mais:'<rect x="3" y="3" width="18" height="18" rx="5"/><path d="M12 8v8M8 12h8"/>',
+  mais:'<path d="M12 5v14M5 12h14"/>',
   cal:'<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/>',
-  user:'<circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/>'
+  user:'<circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/>',
+  env:'<path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4z"/>',
+  foto:'<rect x="3" y="7" width="18" height="13" rx="3"/><circle cx="12" cy="13.5" r="3.5"/><path d="M8 7l2-3h4l2 3"/>'
 };
 const svg = k => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">${ico[k]}</svg>`;
 
@@ -43,7 +45,7 @@ function shell(html, tab, right = '') {
   if (me?.papel === 'construtora') links.push(['publicar','Publicar','mais'], ['agendar','Agendar fotos','cal']);
   links.push(['perfil','Perfil','user']);
   app.innerHTML = `<header>${LOGO}<span class="sp"></span>${right}</header><main>${html}</main>
-    <nav><div>${links.map(([h,t,i]) => `<a href="#${h}" class="${tab===h?'on':''}">${svg(i)}${t}</a>`).join('')}</div></nav>`;
+    <nav><div>${links.map(([h,t,i]) => h === 'publicar' ? `<a href="#${h}" class="mais" aria-label="${t}">${svg(i)}</a>` : `<a href="#${h}" class="${tab===h?'on':''}" ${tab===h?'aria-current="page"':''}>${svg(i)}${t}</a>`).join('')}</div></nav>`;
 }
 
 // ---------- validação ----------
@@ -159,30 +161,46 @@ function cadastro() {
 function galeria(i) {
   const fotos = i.fotosUrl;
   return `<div class="gal" tabindex="0" role="region" aria-label="Fotos: ${esc(i.titulo)}">${fotos.length ? fotos.map((f, n) => `<img src="${esc(f)}" alt="Foto ${n + 1} de ${fotos.length}" loading="${n ? 'lazy' : 'eager'}">`).join('') : '<div class="empty">Sem fotos</div>'}</div>
-  ${i.vendido ? '<span class="badge v">Vendido</span>' : '<span class="badge">Disponível</span>'}${i.selo ? '<span class="selo">Fotos homebook</span>' : ''}${fotos.length > 1 ? `<span class="count">${fotos.length} fotos</span>` : ''}`;
+  ${i.vendido ? '<span class="badge v">Vendido</span>' : '<span class="badge">Disponível</span>'}${i.selo ? '<span class="selo">Fotos homebook</span>' : ''}${fotos.length > 1 || i.video ? `<span class="count">${fotos.length} fotos${i.video ? ' · vídeo' : ''}</span>` : ''}`;
 }
 const fatos = i => [i.tipo, i.quartos && i.quartos + ' quartos', i.area && i.area + ' m²', [i.bairro, i.cidade + '/' + i.uf].filter(Boolean).join(', ')].filter(Boolean).map(esc).map(t => `<span>${t}</span>`).join('');
 
+const fatosDetalhe = i => [[i.quartos, 'quartos'], [i.area && i.area + ' m²', 'área'], [i.tipo, 'tipo']].filter(([v]) => v).map(([v, t]) => `<div><b>${esc(v)}</b>${t}</div>`).join('');
+// corretor/imobiliária manda o link do imóvel ao cliente: compartilhar do celular, senão copia o link
+async function compartilhar(i) {
+  const link = `${location.origin}${location.pathname}?i=${i.id}&c=${me.id}`;
+  try { await navigator.share({title: i.titulo, text: `${i.titulo} – ${brl(i.preco)}`, url: link}); }
+  catch (e) { if (e.name === 'AbortError') return; try { await navigator.clipboard.writeText(link); toast('Link copiado'); } catch { prompt('Copie o link:', link); } }
+}
+const TIPOS = ['Casa', 'Apartamento', 'Sobrado', 'Terreno', 'Sala comercial', 'Galpão'];
+
 async function telaFeed() {
   const cidade = sessionStorage.getItem('cidade') ?? me.cidade;
-  shell(`<form id="fc" style="display:flex;gap:8px;margin-bottom:16px"><input id="ci" placeholder="Filtrar por cidade" value="${esc(cidade)}" aria-label="Cidade"><button>Filtrar</button></form><div id="lista"><p class="mut">Carregando…</p></div>`, 'feed');
+  const tipo = sessionStorage.getItem('tipo') || '';
+  shell(`<form id="fc" class="cidade"><input id="ci" placeholder="Qual cidade?" value="${esc(cidade)}" aria-label="Cidade"><button>Buscar</button></form>
+    <div class="chips" role="group" aria-label="Tipo de imóvel">${['', ...TIPOS].map(t => `<button data-t="${t}" class="${t === tipo ? 'on' : ''}" aria-pressed="${t === tipo}">${t || 'Tudo'}</button>`).join('')}</div>
+    <div id="lista"><p class="mut">Carregando…</p></div>`, 'feed');
   $('#fc').onsubmit = e => { e.preventDefault(); sessionStorage.setItem('cidade', $('#ci').value.trim()); telaFeed(); };
+  document.querySelectorAll('[data-t]').forEach(b => b.onclick = () => { sessionStorage.setItem('tipo', b.dataset.t); telaFeed(); });
   let q = sb.from('imoveis').select('*, profiles(nome)').order('created_at', {ascending: false}).limit(50);
   if (cidade) q = q.ilike('cidade', `%${cidade}%`);
+  if (tipo) q = q.eq('tipo', tipo);
   const {data, error} = await q;
   if (error) return $('#lista').innerHTML = `<p class="err">${esc(error.message)}</p>`;
   await assinar(data);
-  $('#lista').innerHTML = data.length ? data.map(i => `<article class="post">
-    <div class="top"><div class="av">${esc((i.profiles?.nome || '?')[0])}</div><div><b>${esc(i.profiles?.nome)}</b><div class="mut">${esc(i.cidade)}/${esc(i.uf)}</div></div></div>
-    <div class="wrap">${galeria(i)}</div>
-    <a href="#imovel/${esc(i.id)}" style="color:inherit;text-decoration:none"><div class="info"><div class="price">${brl(i.preco)}</div><b>${esc(i.titulo)}</b><div class="facts">${fatos(i)}</div></div></a>
-  </article>`).join('') : `<p class="mut">Nenhum imóvel${cidade ? ' em ' + esc(cidade) : ''} ainda. ${cidade ? 'Tente apagar o filtro para ver todas as cidades.' : ''}</p>`;
+  const envia = me.papel !== 'construtora';
+  $('#lista').innerHTML = data.length ? data.map(i => `<article class="post"><div class="wrap">${galeria(i)}
+    <div class="info"><a href="#imovel/${esc(i.id)}"><div class="price">${brl(i.preco)}</div><b>${esc(i.titulo)}</b><div class="facts">${fatos(i)}</div><div class="facts">${esc(i.profiles?.nome)}</div></a>
+    ${envia ? `<button class="fab" data-sh="${esc(i.id)}" aria-label="Enviar para cliente: ${esc(i.titulo)}">${svg('env')}</button>` : ''}</div></div>
+  </article>`).join('') : `<p class="mut">Nenhum imóvel${cidade ? ' em ' + esc(cidade) : ''}${tipo ? ' do tipo ' + esc(tipo) : ''} ainda. ${cidade || tipo ? 'Tente tirar os filtros para ver mais.' : ''}</p>`;
+  document.querySelectorAll('[data-sh]').forEach(b => b.onclick = () => compartilhar(data.find(i => i.id === b.dataset.sh)));
 }
 
 // ---------- detalhe ----------
 function detalheHtml(i) {
-  return `<div class="wrap" style="margin:-16px -16px 16px">${galeria(i)}</div>
-    <div class="price">${brl(i.preco)}</div><h2>${esc(i.titulo)}</h2><div class="facts">${fatos(i)}</div>
+  return `<div class="wrap" style="margin:-8px -16px 16px">${galeria(i)}</div>
+    <div class="price">${brl(i.preco)}</div><h2 style="font-size:20px;margin:2px 0 4px">${esc(i.titulo)}</h2><div class="facts">${esc([i.bairro, i.cidade + '/' + i.uf].filter(Boolean).join(', '))}</div>
+    <div class="tiles">${fatosDetalhe(i)}</div>
     ${i.descricao ? `<p style="white-space:pre-line">${esc(i.descricao)}</p>` : ''}
     ${i.videoUrl ? `<video src="${esc(i.videoUrl)}" controls playsinline preload="metadata"></video>` : ''}`;
 }
@@ -192,16 +210,12 @@ async function telaImovel(id) {
   if (!i) return shell('<p>Imóvel não encontrado.</p><a href="#feed">Voltar ao feed</a>', 'feed');
   await assinar([i]);
   const dono = i.owner === me.id || me.admin;
-  const link = `${location.origin}${location.pathname}?i=${i.id}&c=${me.id}`;
   shell(detalheHtml(i) + `<p class="mut">Publicado por ${esc(i.profiles?.nome)}</p>
     ${dono ? `<div class="card"><b>Status</b><p class="mut">Só você (construtora) pode mudar.</p><button id="vd" class="${i.vendido ? 'sec' : 'red'} full">${i.vendido ? 'Marcar como disponível' : 'Marcar como vendido'}</button>
       <button id="ap" class="ghost full" style="margin-top:8px">Apagar imóvel</button></div>` : ''}
-    ${me.papel !== 'construtora' ? `<div class="card"><b>Enviar para o cliente</b><p class="mut">O cliente vê fotos, vídeo e o seu contato. Não precisa de conta.</p><button id="sh" class="full">Compartilhar link</button></div>` : ''}`,
+    ${me.papel !== 'construtora' ? `<p class="mut">O cliente vê fotos, vídeo e o seu contato, sem precisar de conta.</p><div class="acao"><button id="sh">${svg('env')}Enviar para cliente</button></div>` : ''}`,
     'feed', '<a href="#feed" class="mut">Voltar</a>');
-  if ($('#sh')) $('#sh').onclick = async () => {
-    try { await navigator.share({title: i.titulo, text: `${i.titulo} – ${brl(i.preco)}`, url: link}); }
-    catch { try { await navigator.clipboard.writeText(link); toast('Link copiado'); } catch { prompt('Copie o link:', link); } }
-  };
+  if ($('#sh')) $('#sh').onclick = () => compartilhar(i);
   if ($('#vd')) $('#vd').onclick = async () => {
     const {error} = await sb.from('imoveis').update({vendido: !i.vendido}).eq('id', i.id);
     error ? toast(error.message) : telaImovel(id);
@@ -232,19 +246,33 @@ async function telaPublica(id, corretor) {
 // ---------- publicar (construtora) ----------
 function telaPublicar() {
   if (me.papel !== 'construtora' && !me.admin) return shell('<p>Só construtoras publicam imóveis.</p>', 'feed');
-  shell(`<h2>Publicar imóvel</h2><form id="f">
+  let fotos = [], video = null; // ordem escolhida; a primeira foto é a capa
+  shell(`<h2>Novo imóvel</h2><form id="f">
+    <label class="pick" for="md">${svg('foto')}Escolher fotos e vídeo<span class="mut" style="font-weight:400">Pode selecionar várias de uma vez</span><input id="md" type="file" accept="image/*,video/*" multiple></label>
+    <div id="th" class="thumbs" aria-live="polite"></div><p id="dica" class="mut hidden">A primeira foto é a capa. Toque numa foto para ela virar a capa.</p>
     <label for="ti">Título</label><input id="ti" required placeholder="Casa 3 quartos com quintal">
-    <div class="row"><div><label for="tp">Tipo</label><select id="tp">${['Casa','Apartamento','Sobrado','Terreno','Sala comercial','Galpão'].map(t=>`<option>${t}</option>`).join('')}</select></div>
+    <div class="row"><div><label for="tp">Tipo</label><select id="tp">${TIPOS.map(t=>`<option>${t}</option>`).join('')}</select></div>
     <div><label for="pr">Preço (R$)</label><input id="pr" required inputmode="numeric" placeholder="450000"></div></div>
     <div class="row"><div><label for="ci">Cidade</label><input id="ci" required value="${esc(me.cidade)}"></div><div><label for="uf">Estado</label><select id="uf">${UFS.map(u=>`<option ${u===me.uf?'selected':''}>${u}</option>`).join('')}</select></div></div>
     <label for="ba">Bairro</label><input id="ba">
     <div class="row"><div><label for="qt">Quartos</label><input id="qt" type="number" min="0" inputmode="numeric"></div><div><label for="ar">Área (m²)</label><input id="ar" type="number" min="0" inputmode="numeric"></div></div>
     <label for="de">Descrição</label><textarea id="de"></textarea>
-    <label for="fo">Fotos</label><input id="fo" type="file" accept="image/*" multiple><div id="th" class="thumbs"></div>
-    <label for="vi">Vídeo (opcional, até 50 MB)</label><input id="vi" type="file" accept="video/*">
     <p class="mut">Sem o fotógrafo homebook na sua cidade, publique com fotos próprias (sem o selo "Fotos homebook").</p>
     <p id="er" class="err"></p><button id="ok" class="full">Publicar no feed</button></form>`, 'publicar');
-  $('#fo').onchange = () => $('#th').innerHTML = [...$('#fo').files].map(f => `<img src="${URL.createObjectURL(f)}" alt="">`).join('');
+  const mostrar = () => {
+    $('#th').innerHTML = fotos.map((f, n) => `<button type="button" data-n="${n}" aria-label="Foto ${n + 1}${n ? ', tocar para virar capa' : ', capa'}"><img src="${URL.createObjectURL(f)}" alt=""><i>${n + 1}</i></button>`).join('')
+      + (video ? `<button type="button" data-v aria-label="Tirar o vídeo"><video src="${URL.createObjectURL(video)}" muted playsinline></video><i>✕</i></button>` : '');
+    $('#dica').classList.toggle('hidden', fotos.length < 2);
+    $('#th').querySelectorAll('[data-n]').forEach(b => b.onclick = () => { fotos.unshift(...fotos.splice(+b.dataset.n, 1)); mostrar(); });
+    if ($('[data-v]')) $('[data-v]').onclick = () => { video = null; mostrar(); };
+  };
+  $('#md').onchange = () => {
+    const novos = [...$('#md').files]; $('#md').value = '';
+    fotos.push(...novos.filter(f => f.type.startsWith('image/')));
+    const v = novos.find(f => f.type.startsWith('video/'));
+    if (v && v.size > 50e6) toast('O vídeo passa de 50 MB. Escolha um menor.'); else if (v) video = v;
+    mostrar();
+  };
   $('#f').onsubmit = async e => {
     e.preventDefault();
     const preco = Number($('#pr').value.replace(/\D/g, ''));
@@ -256,13 +284,13 @@ function telaPublicar() {
       if (error) throw error; return path;
     };
     try {
-      const fotos = [];
-      for (const [n, f] of [...$('#fo').files].entries()) { ok.textContent = `Enviando foto ${n + 1}…`; fotos.push(await subir(f)); }
-      let video = null;
-      if ($('#vi').files[0]) { ok.textContent = 'Enviando vídeo…'; video = await subir($('#vi').files[0]); }
+      const caminhos = [];
+      for (const [n, f] of fotos.entries()) { ok.textContent = `Enviando foto ${n + 1} de ${fotos.length}…`; caminhos.push(await subir(f)); }
+      let vid = null;
+      if (video) { ok.textContent = 'Enviando vídeo…'; vid = await subir(video); }
       const int = v => v === '' ? null : Number(v);
       const {data, error} = await sb.from('imoveis').insert({titulo: $('#ti').value.trim(), tipo: $('#tp').value, preco, cidade: $('#ci').value.trim(), uf: $('#uf').value,
-        bairro: $('#ba').value.trim() || null, quartos: int($('#qt').value), area: int($('#ar').value), descricao: $('#de').value.trim() || null, fotos, video}).select('id').single();
+        bairro: $('#ba').value.trim() || null, quartos: int($('#qt').value), area: int($('#ar').value), descricao: $('#de').value.trim() || null, fotos: caminhos, video: vid}).select('id').single();
       if (error) throw error;
       toast('Imóvel publicado!'); location.hash = '#imovel/' + data.id;
     } catch (err) { ok.disabled = false; ok.textContent = 'Publicar no feed'; $('#er').textContent = 'Erro: ' + err.message; }
@@ -301,11 +329,13 @@ async function telaPerfil() {
     <div class="card" style="margin-top:16px"><b>${PLANOS[me.papel].nome} · ${cicloP === 'anual' ? 'anual' : 'mensal'}</b><div class="mut">${me.papel === 'corretor' ? 'CRECI' : 'CNPJ'} ${esc(me.documento)} · WhatsApp ${esc(me.telefone)}</div><div class="mut">Status: ${esc(me.status)}</div></div>
     <div id="meus"></div><div id="eq"></div><button id="sair" class="sec full" style="margin-top:16px">Sair</button>`, 'perfil');
   $('#sair').onclick = async () => { await sb.auth.signOut(); me = null; location.hash = ''; rota(); };
-  if (me.admin) painelEquipe($('#eq'));
+  if (me.admin) { painelEquipe($('#eq')); demoBotoes($('#eq')); }
   if (me.papel !== 'construtora') return;
   const data = (await sb.from('imoveis').select('id,titulo,preco,fotos,video,vendido').eq('owner', me.id).order('created_at', {ascending: false})).data ?? [];
   await assinar(data);
-  $('#meus').innerHTML = `<h3>Meus imóveis (${data.length})</h3><div class="list">${data.map(i => `<a class="item" href="#imovel/${esc(i.id)}" style="color:inherit;text-decoration:none">${i.fotosUrl[0] ? `<img src="${esc(i.fotosUrl[0])}" alt="">` : '<img alt="">'}<div style="flex:1"><b>${esc(i.titulo)}</b><div class="mut">${brl(i.preco)}</div></div><span style="color:${i.vendido ? 'var(--vend)' : 'var(--ok)'};font-weight:600;font-size:14px">${i.vendido ? 'Vendido' : 'Disponível'}</span></a>`).join('') || '<p class="mut">Nenhum ainda. <a href="#publicar">Publicar o primeiro</a></p>'}</div>`;
+  const vendidos = data.filter(i => i.vendido).length;
+  $('#meus').innerHTML = `<div class="row3" style="margin:4px 0 12px"><div class="card" style="margin:0;padding:10px 12px"><b class="price" style="font-size:20px">${data.length - vendidos}</b><div class="mut">à venda</div></div><div class="card" style="margin:0;padding:10px 12px"><b class="price" style="font-size:20px">${vendidos}</b><div class="mut">vendidos</div></div><a class="btn" href="#publicar" style="min-height:0;border-radius:18px;padding:0 8px">Publicar</a></div>
+    <h3>Meus imóveis</h3>${data.length ? `<div class="grade">${data.map(i => `<a href="#imovel/${esc(i.id)}" aria-label="${esc(i.titulo)}${i.vendido ? ' (vendido)' : ''}">${i.fotosUrl[0] ? `<img src="${esc(i.fotosUrl[0])}" alt="" loading="lazy">` : ''}<span>${brl(i.preco)}</span>${i.vendido ? '<span class="v">Vendido</span>' : ''}</a>`).join('')}</div>` : '<p class="mut">Nenhum ainda. <a href="#publicar">Publicar o primeiro</a></p>'}`;
 }
 
 // ---------- conta ainda não liberada ----------
@@ -326,6 +356,19 @@ function telaStatus() {
     try { await fn({acao: 'verificar'}); await rota(); if (me?.status === 'pagamento') toast('Ainda não recebemos. Pix leva alguns segundos; cartão pode levar alguns minutos.'); }
     catch (err) { $('#er').textContent = err.message; $('#jp').disabled = false; }
   };
+}
+
+// ---------- equipe: imóveis fictícios para ver o feed (função demo-imoveis) ----------
+function demoBotoes(el) {
+  const d = document.createElement('div'); d.className = 'card'; d.style.marginTop = '16px';
+  d.innerHTML = '<b>Imóveis de teste</b><p class="mut">Cria 5 imóveis fictícios com fotos reais na sua conta, para ver como fica o feed.</p><div class="row"><button class="sec" data-d="apagar">Apagar</button><button data-d="criar">Criar</button></div>';
+  el.before(d);
+  d.querySelectorAll('[data-d]').forEach(b => b.onclick = async () => {
+    b.disabled = true; b.textContent = 'Aguarde…';
+    const {data, error} = await sb.functions.invoke('demo-imoveis', {body: {acao: b.dataset.d}});
+    toast(error ? 'Não deu certo. Tente de novo.' : data.criados ? `${data.criados.length} imóveis criados${data.falhas.length ? ` (${data.falhas.length} problemas)` : ''}` : `${data.apagados} imóveis apagados`);
+    telaPerfil();
+  });
 }
 
 // ---------- equipe: conferir CRECI ----------
