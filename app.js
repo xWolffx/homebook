@@ -13,13 +13,14 @@ async function assinar(lista) {
   return lista;
 }
 const LOGO = '<h1><img src="logo.svg" alt="homebook"></h1>';
-const PAPEL = {construtora:'Construtora', corretor:'Corretor', imobiliaria:'Imobiliária'};
+const PAPEL = {construtora:'Construtora', corretor:'Corretor', imobiliaria:'Imobiliária', marketing:'Marketing'};
 const UFS = 'AC AL AP AM BA CE DF ES GO MA MT MS MG PA PB PR PE PI RJ RN RS RO RR SC SP SE TO'.split(' ');
 // preços aprovados pelo usuário (MEMORY.md); anual = paga 10 meses, usa 12
 const PLANOS = {
   corretor: {nome:'Corretor', mensal:39, depois:59, obs:'Preço de lançamento por 12 meses, depois R$ 59/mês'},
   imobiliaria: {nome:'Imobiliária', mensal:249, obs:'Até 5 corretores, + R$ 29 por corretor extra'},
-  construtora: {nome:'Construtora Essencial', mensal:199, obs:'Fotos de até 3 imóveis por mês (não acumula). Imóvel extra R$ 149, vídeo + R$ 300, drone + R$ 200'}
+  construtora: {nome:'Construtora Essencial', mensal:199, obs:'Fotos de até 3 imóveis por mês (não acumula). Imóvel extra R$ 149, vídeo + R$ 300, drone + R$ 200'},
+  marketing: {nome:'Parceiro de marketing', mensal:0, obs:'Fotos e vídeos dos imóveis das construtoras. Sem mensalidade.'}
 };
 let me = null; // perfil do usuário logado
 
@@ -43,6 +44,7 @@ const svg = k => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" str
 function shell(html, tab, right = '') {
   const links = [['feed','Início','feed']];
   if (me?.papel === 'construtora') links.push(['publicar','Publicar','mais'], ['agendar','Agendar fotos','cal']);
+  if (me?.papel === 'marketing') links.push(['agendar','Visitas','cal']);
   links.push(['perfil','Perfil','user']);
   // celular: barra flutuante embaixo; computador (CSS): menu à esquerda e sugestões à direita
   app.innerHTML = `<nav aria-label="Menu"><a href="#feed" class="marca"><img src="logo.svg" alt="homebook"></a><div>${links.map(([h,t,i]) => `<a href="#${h}" class="${h==='publicar'?'mais':''} ${tab===h?'on':''}" ${tab===h?'aria-current="page"':''}>${svg(i)}<span>${t}</span></a>`).join('')}</div></nav>
@@ -133,15 +135,15 @@ function cadastro() {
   const box = $('#box');
   if (cad.passo === 1) {
     box.innerHTML = `<h2>Você é…</h2><div class="choice">${Object.entries(PAPEL).map(([k,t]) =>
-      `<button data-k="${k}" class="${cad.papel===k?'on':''}"><b>${t}</b><span class="mut">${k==='corretor'?'Cadastro com CRECI':'Cadastro com CNPJ'}</span></button>`).join('')}</div>`;
+      `<button data-k="${k}" class="${cad.papel===k?'on':''}"><b>${t}</b><span class="mut">${k==='corretor'?'Cadastro com CRECI':k==='marketing'?'Fotos e vídeos dos imóveis · parceiro, sem mensalidade':'Cadastro com CNPJ'}</span></button>`).join('')}</div>`;
     box.querySelectorAll('[data-k]').forEach(b => b.onclick = () => { cad.papel = b.dataset.k; cad.passo = 2; cadastro(); });
     return;
   }
   if (cad.passo === 2) {
-    const creci = cad.papel === 'corretor';
+    const creci = cad.papel === 'corretor', mkt = cad.papel === 'marketing';
     box.innerHTML = `<form id="f"><h2>${PAPEL[cad.papel]}: seus dados</h2>
       <label for="nm">${creci ? 'Nome completo' : 'Nome da empresa'}</label><input id="nm" required>
-      <label for="dc">${creci ? 'CRECI' : 'CNPJ'}</label><input id="dc" required inputmode="${creci?'text':'numeric'}" placeholder="${creci?'12345-F':'00.000.000/0000-00'}">
+      <label for="dc">${creci ? 'CRECI' : mkt ? 'CNPJ ou CPF' : 'CNPJ'}</label><input id="dc" required inputmode="${creci?'text':'numeric'}" placeholder="${creci?'12345-F':'00.000.000/0000-00'}">
       ${creci ? '<label for="cp">CPF (para a cobrança)</label><input id="cp" required inputmode="numeric" placeholder="000.000.000-00">' : ''}
       <div class="row"><div><label for="ci">Cidade</label><input id="ci" required></div><div><label for="uf">Estado</label><select id="uf" required><option value="">UF</option>${UFS.map(u=>`<option>${u}</option>`).join('')}</select></div></div>
       <label for="tl">WhatsApp</label><input id="tl" required type="tel" placeholder="(11) 99999-9999">
@@ -154,7 +156,8 @@ function cadastro() {
     $('#f').onsubmit = e => {
       e.preventDefault();
       for (const k of ['nm','dc','cp','ci','uf','tl','em','pw']) cad[k] = $('#'+k)?.value.trim();
-      if (creci ? !creciValido(cad.dc) : !cnpjValido(cad.dc)) return $('#er').textContent = creci ? 'CRECI inválido.' : 'CNPJ inválido. Confira os números.';
+      if (mkt ? !(cnpjValido(cad.dc) || cpfValido(cad.dc)) : creci ? !creciValido(cad.dc) : !cnpjValido(cad.dc)) return $('#er').textContent = 'CNPJ ou CPF inválido. Confira os números.';
+      if (!mkt && (creci ? !creciValido(cad.dc) : !cnpjValido(cad.dc))) return $('#er').textContent = creci ? 'CRECI inválido.' : 'CNPJ inválido. Confira os números.';
       if (creci && !cpfValido(cad.cp)) return $('#er').textContent = 'CPF inválido.';
       if (cad.tl.replace(/\D/g,'').length < 10) return $('#er').textContent = 'WhatsApp com DDD, por favor.';
       cad.passo = 3; cadastro();
@@ -164,7 +167,10 @@ function cadastro() {
   const p = PLANOS[cad.papel];
   cad.ciclo ??= 'mensal';
   const val = cad.ciclo === 'mensal' ? p.mensal : p.mensal * 10;
-  box.innerHTML = `<h2>Plano e pagamento</h2>
+  if (cad.papel === 'marketing') box.innerHTML = `<h2>Parceiro de marketing</h2>
+    <div class="card"><b>Sem mensalidade</b><p class="mut">Você recebe as visitas que as construtoras agendam, fotografa e envia as fotos e vídeos pelo app. Nossa equipe confere seus dados e libera a conta.</p></div>
+    <p id="er" class="err"></p><div class="row"><button type="button" class="sec" id="vt">Voltar</button><button id="ok">Enviar cadastro</button></div>`;
+  else box.innerHTML = `<h2>Plano e pagamento</h2>
     <div class="card"><b>${p.nome}</b><div class="price">${brl(p.mensal)}<span class="mut">/mês</span></div><p class="mut">${p.obs}</p></div>
     <div class="choice"><button data-c="mensal" class="${cad.ciclo==='mensal'?'on':''}"><b>Mensal</b><span class="mut">${brl(p.mensal)} por mês</span></button>
     <button data-c="anual" class="${cad.ciclo==='anual'?'on':''}"><b>Anual</b><span class="mut">${brl(p.mensal*10)} por ano (paga 10, usa 12)</span></button></div>
@@ -191,7 +197,7 @@ function cadastro() {
       const {url} = await fn({acao: 'cadastro', papel: cad.papel, nome: cad.nm, documento: cad.dc, cpf: cad.cp, cidade: cad.ci, uf: cad.uf, telefone: cad.tl, ciclo: cad.ciclo, forma: cad.forma || 'CREDIT_CARD'});
       Object.keys(cad).forEach(k => delete cad[k]); cad.passo = 1;
       if (url) location.href = url; else rota();
-    } catch (err) { $('#ok').disabled = false; $('#ok').textContent = `Pagar ${brl(val)}`; $('#er').textContent = err.message; }
+    } catch (err) { $('#ok').disabled = false; $('#ok').textContent = cad.papel === 'marketing' ? 'Enviar cadastro' : `Pagar ${brl(val)}`; $('#er').textContent = err.message; }
   };
 }
 
@@ -228,7 +234,7 @@ async function telaFeed() {
   ch.onwheel = e => { if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) { ch.scrollLeft += e.deltaY; e.preventDefault(); } };
   ch.onscroll = fim;
   ch.querySelector('.on')?.scrollIntoView({block: 'nearest', inline: 'center'}); fim();
-  let q = sb.from('imoveis').select('*, profiles(nome,foto)').order('created_at', {ascending: false}).limit(50);
+  let q = sb.from('imoveis').select('*, profiles(nome,foto)').eq('publicado', true).order('created_at', {ascending: false}).limit(50);
   if (cidade) q = q.ilike('cidade', `%${cidade}%`);
   if (tipo === 'Seguindo') q = q.in('owner', [...segue]); else if (tipo) q = q.eq('tipo', tipo);
   const {data, error} = await q;
@@ -243,7 +249,7 @@ function post(i) {
   return `<article class="post">
     <div class="ptop"><a href="#construtora/${esc(i.owner)}" class="av">${avatar(i.profiles)}</a><div style="flex:1"><a href="#construtora/${esc(i.owner)}"><b>${esc(i.profiles?.nome)}</b></a><div class="mut">${esc(i.cidade)}/${esc(i.uf)} · ${ha(i.created_at)}</div></div>${botaoSeguir(i.owner)}</div>
     <div class="wrap">${galeria(i)}</div>
-    <div class="acoes">${me.papel !== 'construtora' ? `<button class="sec" data-sh="${esc(i.id)}">${svg('env')}Enviar ao cliente</button>` : ''}<a class="btn sec" href="#imovel/${esc(i.id)}">Ver detalhes</a></div>
+    <div class="acoes">${['corretor', 'imobiliaria'].includes(me.papel) ? `<button class="sec" data-sh="${esc(i.id)}">${svg('env')}Enviar ao cliente</button>` : ''}<a class="btn sec" href="#imovel/${esc(i.id)}">Ver detalhes</a></div>
     <div class="corpo"><div class="price">${brl(i.preco)}</div><b>${esc(i.titulo)}</b><div class="facts">${fatos(i)}</div>
     ${desc ? `<p class="desc">${esc(desc)}</p>${desc.length > 120 ? `<button class="ghost mais-txt">mais</button>` : ''}` : ''}</div>
   </article>`;
@@ -360,10 +366,10 @@ async function telaImovel(id) {
   if (!i) return shell('<p>Imóvel não encontrado.</p><a href="#feed">Voltar ao feed</a>', 'feed');
   await assinar([i]);
   const dono = i.owner === me.id || me.admin;
-  shell(detalheHtml(i) + `<p class="mut">Publicado por <a href="#construtora/${esc(i.owner)}">${esc(i.profiles?.nome)}</a> · ${ha(i.created_at)}</p>
+  shell((i.publicado ? '' : '<div class="note">Rascunho: só você vê. Ele entra no feed quando você aprovar as fotos em Agendar fotos.</div>') + detalheHtml(i) + `<p class="mut">Publicado por <a href="#construtora/${esc(i.owner)}">${esc(i.profiles?.nome)}</a> · ${ha(i.created_at)}</p>
     ${dono ? `<div class="card"><b>Status</b><p class="mut">Só você (construtora) pode mudar.</p><button id="vd" class="${i.vendido ? 'sec' : 'red'} full">${i.vendido ? 'Marcar como disponível' : 'Marcar como vendido'}</button>
       <button id="ap" class="ghost full" style="margin-top:8px">Apagar imóvel</button></div>` : ''}
-    ${me.papel !== 'construtora' ? `<p class="mut">O cliente vê fotos, vídeo e o seu contato, sem precisar de conta.</p><div class="acao"><button id="sh">${svg('env')}Enviar para cliente</button></div>` : ''}`,
+    ${['corretor', 'imobiliaria'].includes(me.papel) ? `<p class="mut">O cliente vê fotos, vídeo e o seu contato, sem precisar de conta.</p><div class="acao"><button id="sh">${svg('env')}Enviar para cliente</button></div>` : ''}`,
     'feed', '<a href="#feed" class="mut">Voltar</a>');
   if ($('#sh')) $('#sh').onclick = () => compartilhar(i);
   if ($('#vd')) $('#vd').onclick = async () => {
@@ -447,29 +453,135 @@ function telaPublicar() {
   };
 }
 
-// ---------- agendar fotos (simulado) ----------
+// ---------- agendar fotos: construtora agenda, marketing fotografa e envia, construtora aprova ----------
+const dataBR = d => d.split('-').reverse().join('/');
+const hojeSP = () => new Date().toLocaleDateString('en-CA', {timeZone: 'America/Sao_Paulo'});
+const rpc = async (f, args) => { const {data, error} = await sb.rpc(f, args); if (error) throw new Error(error.message); return data; };
+const SITUACAO = {solicitado: 'Procurando fotógrafo', confirmado: 'Visita confirmada', entregue: 'Fotos prontas para você aprovar',
+  ajuste: 'Ajuste pedido', publicado: 'Publicado no feed', cancelado: 'Cancelado'};
+const acaoVisita = (b, fazer, ok) => b.onclick = async () => {
+  b.disabled = true;
+  try { await fazer(); toast(ok); telaAgendar(); } catch (err) { toast(err.message); b.disabled = false; }
+};
+
 async function telaAgendar() {
+  if (me.papel === 'marketing') return telaVisitas();
   if (me.papel !== 'construtora') return shell('<p>Agendamento é para construtoras.</p>', 'feed');
-  const ini = new Date(); ini.setDate(1);
-  const mes = `${ini.getFullYear()}-${String(ini.getMonth() + 1).padStart(2, '0')}`;
-  const ags = (await sb.from('agendamentos').select('*').order('data')).data ?? [];
-  const usados = ags.filter(a => a.data.startsWith(mes) && a.status !== 'cancelado').length;
-  const amanha = new Date(Date.now() + 864e5); const min = `${amanha.getFullYear()}-${String(amanha.getMonth()+1).padStart(2,'0')}-${String(amanha.getDate()).padStart(2,'0')}`;
+  const mes = hojeSP().slice(0, 7);
+  const ags = (await sb.from('agendamentos').select('*').order('data', {ascending: false})).data ?? [];
+  // saldo conta na data da visita; cancelar com menos de 24h também consome
+  const usados = ags.filter(a => a.data.startsWith(mes) && (a.status !== 'cancelado' || a.cancelado_tarde)).length;
+  const amanha = new Date(Date.now() + 864e5).toLocaleDateString('en-CA', {timeZone: 'America/Sao_Paulo'});
   shell(`<h2>Agendar fotos e vídeo</h2>
-    <div class="card"><b>Plano Essencial</b><p class="mut" style="margin:4px 0 0">${Math.min(usados, 3)} de 3 imóveis usados neste mês${usados >= 3 ? '. Novos agendamentos são cobrados como extra (R$ 149).' : '.'}</p></div>
-    <form id="f"><label for="en">Endereço do imóvel</label><input id="en" required>
-    <div class="row"><div><label for="ci">Cidade</label><input id="ci" required value="${esc(me.cidade)}"></div><div><label for="dt">Data</label><input id="dt" type="date" required min="${min}"></div></div>
+    <div class="card"><b>Plano Essencial</b><p class="mut" style="margin:4px 0 0">${Math.min(usados, 3)} de 3 imóveis usados neste mês${usados >= 3 ? '. Novos agendamentos deste mês entram como extra (R$ 149).' : '.'}</p></div>
+    <h3 style="margin-top:24px">Seus agendamentos</h3><div id="ags" class="list">${ags.length ? ags.map(itemVisita).join('') : '<p class="mut">Nenhum ainda.</p>'}</div>
+    <h3 style="margin-top:24px">Nova visita</h3>
+    <form id="f"><p class="mut">O imóvel fica em rascunho e entra no feed quando você aprovar as fotos.</p>
+    <label for="ti">Título do anúncio</label><input id="ti" required minlength="3" maxlength="120" placeholder="Casa 3 quartos com quintal">
+    <div class="row"><div><label for="tp">Tipo</label><select id="tp">${TIPOS.map(t => `<option>${t}</option>`).join('')}</select></div>
+    <div><label for="pr">Preço (R$)</label><input id="pr" required inputmode="numeric" placeholder="450000"></div></div>
+    <label for="en">Endereço do imóvel</label><input id="en" required minlength="5" maxlength="200" placeholder="Rua, número">
+    <div class="row"><div><label for="ba">Bairro</label><input id="ba" maxlength="80"></div><div><label for="ci">Cidade</label><input id="ci" required value="${esc(me.cidade)}"></div></div>
+    <div class="row"><div><label for="uf">Estado</label><select id="uf">${UFS.map(u => `<option ${u === me.uf ? 'selected' : ''}>${u}</option>`).join('')}</select></div><div><label for="dt">Data da visita</label><input id="dt" type="date" required min="${amanha}"></div></div>
+    <div class="row"><div><label for="qt">Quartos</label><input id="qt" type="number" min="0" inputmode="numeric"></div><div><label for="ar">Área (m²)</label><input id="ar" type="number" min="0" inputmode="numeric"></div></div>
+    <label for="de">Descrição</label><textarea id="de" maxlength="5000"></textarea>
     <label for="pe">Período</label><select id="pe"><option>Manhã (8h–12h)</option><option>Tarde (13h–17h)</option></select>
     <label for="pc">Pacote</label><select id="pc"><option>Só fotos (até 2h)</option><option>Fotos + vídeo (+ R$ 300, até 3h)</option><option>Fotos + drone (+ R$ 200, até 3h)</option><option>Fotos + vídeo + drone (+ R$ 500, até 3h)</option></select>
-    <div class="note">Teste: o agendamento é registrado, mas ainda não avisa o fotógrafo nem cobra extras. Entrega: fotos em 3 dias úteis, vídeo em 5. Cancelar com menos de 24h consome o saldo.</div>
-    <p id="er" class="err"></p><button class="full">Solicitar visita</button></form>
-    <h3 style="margin-top:24px">Seus agendamentos</h3><div class="list">${ags.length ? ags.map(a => `<div class="item"><div style="flex:1"><b>${esc(a.data.split('-').reverse().join('/'))} · ${esc(a.periodo)}</b><div class="mut">${esc(a.endereco)} · ${esc(a.pacote)}</div></div><span class="mut">${esc(a.status)}</span></div>`).join('') : '<p class="mut">Nenhum ainda.</p>'}</div>`, 'agendar');
+    <div class="note">Entrega: fotos em 3 dias úteis, vídeo em 5. Você aprova ou pede 1 ajuste grátis; sem resposta em 7 dias, o imóvel é publicado sozinho. Cancelar com menos de 24h consome o saldo. Extras ainda não são cobrados.</div>
+    <p id="er" class="err"></p><button id="ok" class="full">Agendar visita</button></form>
+    ${me.admin ? '<div id="eqv"></div>' : ''}`, 'agendar');
+  ags.forEach(a => {
+    const el = $(`[data-ag="${a.id}"]`); if (!el) return;
+    const q = k => el.querySelector(`[data-x="${k}"]`);
+    if (q('cancelar')) q('cancelar').onclick = async () => {
+      const tarde = new Date(`${a.data}T08:00:00-03:00`) - Date.now() < 864e5;
+      if (!confirm(tarde ? 'Falta menos de 24h para a visita: cancelar agora consome o saldo do mês. Cancelar mesmo?' : 'Cancelar esta visita?')) return;
+      acaoVisita(q('cancelar'), () => rpc('cancelar_visita', {p_id: a.id}), 'Visita cancelada').call();
+    };
+    if (q('aprovar')) acaoVisita(q('aprovar'), () => rpc('aprovar_visita', {p_id: a.id}), 'Imóvel publicado no feed!');
+    if (q('ajuste')) el.querySelector('form').onsubmit = e => {
+      e.preventDefault();
+      acaoVisita(q('ajuste'), () => rpc('pedir_ajuste', {p_id: a.id, p_obs: el.querySelector('textarea').value}), 'Ajuste pedido').call();
+    };
+  });
   $('#f').onsubmit = async e => {
     e.preventDefault();
-    const {error} = await sb.from('agendamentos').insert({endereco: $('#en').value.trim(), cidade: $('#ci').value.trim(), data: $('#dt').value, periodo: $('#pe').value, pacote: $('#pc').value});
-    if (error) return $('#er').textContent = error.message;
-    toast('Visita solicitada!'); telaAgendar();
+    const preco = Number($('#pr').value.replace(/\D/g, ''));
+    if (!preco) return $('#er').textContent = 'Informe o preço só com números.';
+    $('#ok').disabled = true;
+    try {
+      await rpc('agendar_visita', {p: {titulo: $('#ti').value, tipo: $('#tp').value, preco, endereco: $('#en').value, bairro: $('#ba').value, cidade: $('#ci').value,
+        uf: $('#uf').value, data: $('#dt').value, quartos: $('#qt').value, area: $('#ar').value, descricao: $('#de').value, periodo: $('#pe').value, pacote: $('#pc').value}});
+      toast('Visita agendada!'); telaAgendar();
+    } catch (err) { $('#ok').disabled = false; $('#er').textContent = err.message; }
   };
+  // a equipe também pode fotografar (começo com um fotógrafo só)
+  if (me.admin) painelVisitas($('#eqv'), '<h3 style="margin-top:32px">Equipe: visitas para fotografar</h3>');
+}
+
+function itemVisita(a) {
+  const limite = a.entregue_em && new Date(new Date(a.entregue_em).getTime() + 7 * 864e5).toLocaleDateString('pt-BR');
+  return `<div class="item" data-ag="${esc(a.id)}" style="flex-wrap:wrap"><div style="flex:1;min-width:200px"><b>${esc(dataBR(a.data))} · ${esc(a.periodo)}</b>
+    <div class="mut">${esc(a.endereco)} · ${esc(a.pacote)}${a.extra ? ' · extra' : ''}</div>
+    <div>${esc(SITUACAO[a.status] || a.status)}${a.status === 'entregue' ? ` (publica sozinho em ${limite})` : ''}${a.cancelado_tarde ? ' (consumiu o saldo)' : ''}</div>
+    ${a.status === 'ajuste' && a.ajuste_obs ? `<div class="mut">Você pediu: ${esc(a.ajuste_obs)}</div>` : ''}</div>
+    <div class="acoes" style="width:100%;padding:8px 0 0">${a.imovel ? `<a class="btn sec" href="#imovel/${esc(a.imovel)}">${a.status === 'entregue' ? 'Ver fotos' : 'Ver imóvel'}</a>` : ''}
+    ${['solicitado', 'confirmado'].includes(a.status) ? '<button class="ghost" data-x="cancelar">Cancelar</button>' : ''}
+    ${a.status === 'entregue' ? '<button data-x="aprovar">Aprovar e publicar</button>' : ''}</div>
+    ${a.status === 'entregue' && !a.ajuste_usado ? `<form style="width:100%"><label for="aj-${esc(a.id)}">Algo para refazer? (1 ajuste grátis)</label><textarea id="aj-${esc(a.id)}" required maxlength="500" placeholder="Ex.: faltou foto da cozinha"></textarea><button class="sec" data-x="ajuste">Pedir ajuste</button></form>` : ''}</div>`;
+}
+
+// ---------- marketing: visitas para aceitar, fotografar e entregar ----------
+function telaVisitas() {
+  shell('<h2>Visitas</h2><p class="mut">Aceite as visitas que as construtoras agendaram, fotografe e envie as fotos por aqui.</p><div id="vs"></div>', 'agendar');
+  painelVisitas($('#vs'), '');
+}
+async function painelVisitas(el, titulo) {
+  el.innerHTML = titulo + '<div class="list"><p class="mut">Carregando…</p></div>';
+  let vs;
+  try { vs = await rpc('visitas_marketing'); } catch (err) { return el.querySelector('.list').innerHTML = `<p class="err">${esc(err.message)}</p>`; }
+  const ST = {solicitado: 'Disponível', confirmado: 'Sua visita', ajuste: 'Ajuste pedido', entregue: 'Esperando a construtora aprovar', publicado: 'Publicado'};
+  el.querySelector('.list').innerHTML = vs.map(v => `<div class="item" data-v="${esc(v.id)}" style="flex-wrap:wrap"><div style="flex:1;min-width:200px">
+    <b>${esc(dataBR(v.data))} · ${esc(v.periodo)}</b><div>${esc(v.titulo || '')}</div>
+    <div class="mut">${esc(v.endereco)}, ${esc(v.cidade)} · ${esc(v.pacote)}</div>
+    <div class="mut">${esc(v.construtora)}${v.minha ? ` · <a href="https://wa.me/55${esc(String(v.telefone).replace(/\D/g, ''))}" target="_blank" rel="noopener">WhatsApp ${esc(v.telefone)}</a>` : ''}</div>
+    <div>${esc(ST[v.status] || v.status)}</div>${v.status === 'ajuste' && v.ajuste_obs ? `<div class="note">A construtora pediu: ${esc(v.ajuste_obs)}</div>` : ''}</div>
+    ${v.status === 'solicitado' ? '<button data-x="aceitar">Aceitar visita</button>' : ''}
+    ${['confirmado', 'ajuste'].includes(v.minha && v.status) ? `<form style="width:100%"><label class="pick" for="up-${esc(v.id)}">${svg('foto')}Escolher fotos e vídeo<input id="up-${esc(v.id)}" type="file" accept="image/*,video/*" multiple></label>
+      <p class="mut" data-x="qtd"></p><button data-x="enviar" class="full">Enviar para a construtora</button></form>` : ''}</div>`).join('') || '<p class="mut">Nenhuma visita por enquanto.</p>';
+  vs.forEach(v => {
+    const it = el.querySelector(`[data-v="${v.id}"]`), q = k => it.querySelector(`[data-x="${k}"]`);
+    if (q('aceitar')) q('aceitar').onclick = async () => {
+      q('aceitar').disabled = true;
+      try { await rpc('aceitar_visita', {p_id: v.id}); toast('Visita aceita'); } catch (err) { toast(err.message); }
+      painelVisitas(el, titulo);
+    };
+    const form = it.querySelector('form'); if (!form) return;
+    const inp = form.querySelector('input');
+    inp.onchange = () => q('qtd').textContent = `${[...inp.files].filter(f => f.type.startsWith('image/')).length} fotos${[...inp.files].some(f => f.type.startsWith('video/')) ? ' e 1 vídeo' : ''} escolhidos`;
+    form.onsubmit = async e => {
+      e.preventDefault();
+      const fs = [...inp.files], fotos = fs.filter(f => f.type.startsWith('image/')), video = fs.find(f => f.type.startsWith('video/'));
+      if (!fotos.length) return toast('Escolha pelo menos uma foto.');
+      if (fotos.length > 30) return toast('No máximo 30 fotos.');
+      if (video && video.size > 50e6) return toast('O vídeo passa de 50 MB. Escolha um menor.');
+      const bt = q('enviar'); bt.disabled = true;
+      // pasta da visita, dentro da pasta da construtora (o banco só deixa quem aceitou a visita enviar)
+      const subir = async f => {
+        const path = `${v.owner}/${v.id}/${crypto.randomUUID()}.${(f.name.split('.').pop() || 'bin').toLowerCase()}`;
+        const {error} = await sb.storage.from('midia').upload(path, f, {contentType: f.type});
+        if (error) throw error; return path;
+      };
+      try {
+        const caminhos = [];
+        for (const [n, f] of fotos.entries()) { bt.textContent = `Enviando foto ${n + 1} de ${fotos.length}…`; caminhos.push(await subir(f)); }
+        let vid = null;
+        if (video) { bt.textContent = 'Enviando vídeo…'; vid = await subir(video); }
+        await rpc('entregar_visita', {p_id: v.id, p_fotos: caminhos, p_video: vid});
+        toast('Fotos enviadas para a construtora!'); painelVisitas(el, titulo);
+      } catch (err) { bt.disabled = false; bt.textContent = 'Enviar para a construtora'; toast('Não deu para enviar: ' + err.message); }
+    };
+  });
 }
 
 // ---------- perfil ----------
@@ -478,7 +590,7 @@ async function perfilTopo(p, el, acao) {
   const conta = async q => (await q).count ?? 0;
   const ehCons = p.papel === 'construtora';
   const [data, seguidores, seguindo] = await Promise.all([
-    ehCons ? sb.from('imoveis').select('id,titulo,preco,fotos,video,vendido').eq('owner', p.id).order('created_at', {ascending: false}).then(r => r.data ?? []) : [],
+    ehCons ? sb.from('imoveis').select('id,titulo,preco,fotos,video,vendido').eq('owner', p.id).eq('publicado', true).order('created_at', {ascending: false}).then(r => r.data ?? []) : [],
     conta(sb.from('seguidores').select('*', {count: 'exact', head: true}).eq('seguido', p.id)),
     conta(sb.from('seguidores').select('*', {count: 'exact', head: true}).eq('seguidor', p.id))]);
   await assinar(data);
@@ -500,7 +612,7 @@ async function telaConstrutora(id) {
 async function telaPerfil() {
   const [cicloP] = me.plano.split('-').slice(-1);
   shell(`<div id="pf"><p class="mut">Carregando…</p></div>
-    <div class="card" style="margin-top:16px"><b>${PLANOS[me.papel].nome} · ${cicloP === 'anual' ? 'anual' : 'mensal'}</b><div class="mut">${me.papel === 'corretor' ? 'CRECI' : 'CNPJ'} ${esc(me.documento)} · WhatsApp ${esc(me.telefone)}</div><div class="mut">Status: ${esc(me.status)}</div></div>
+    <div class="card" style="margin-top:16px"><b>${PLANOS[me.papel].nome}${me.papel === 'marketing' ? '' : ` · ${cicloP === 'anual' ? 'anual' : 'mensal'}`}</b><div class="mut">${me.papel === 'corretor' ? 'CRECI' : me.papel === 'marketing' ? 'Documento' : 'CNPJ'} ${esc(me.documento)} · WhatsApp ${esc(me.telefone)}</div><div class="mut">Status: ${esc(me.status)}</div></div>
     <div id="eq"></div><button id="sair" class="sec full" style="margin-top:16px">Sair</button>`, 'perfil');
   $('#sair').onclick = async () => { await sb.auth.signOut(); me = null; segue = null; location.hash = ''; rota(); };
   if (me.admin) { painelEquipe($('#eq')); demoBotoes($('#eq')); }
@@ -556,9 +668,10 @@ function telaEditar() {
 function telaStatus() {
   const T = {
     pagamento: ['Falta o pagamento', 'Assim que o pagamento for confirmado, sua conta é liberada.'],
-    analise: ['CRECI em análise', 'Pagamento recebido! Nossa equipe confere seu CRECI em até 24h e libera sua conta.'],
+    analise: me.papel === 'marketing' ? ['Cadastro em análise', 'Recebemos seu cadastro de parceiro de marketing. Nossa equipe confere seus dados e libera sua conta.']
+      : ['CRECI em análise', 'Pagamento recebido! Nossa equipe confere seu CRECI em até 24h e libera sua conta.'],
     bloqueado: ['Pagamento em atraso', 'Sua conta foi pausada. Pague a fatura em aberto para voltar a usar.'],
-    recusado: ['Cadastro recusado', 'Não conseguimos confirmar seu CRECI. O valor pago foi devolvido. Fale com a gente se achar que houve engano.']
+    recusado: ['Cadastro recusado', me.papel === 'marketing' ? 'Não conseguimos aprovar seu cadastro. Fale com a gente se achar que houve engano.' : 'Não conseguimos confirmar seu CRECI. O valor pago foi devolvido. Fale com a gente se achar que houve engano.']
   }[me.status] || ['Conta indisponível', ''];
   shell(`<h2>${T[0]}</h2><p>${T[1]}</p>
     ${me.pagamento_url ? `<a class="btn full" href="${esc(me.pagamento_url)}">Abrir pagamento</a>` : ''}
@@ -587,16 +700,16 @@ function demoBotoes(el) {
 
 // ---------- equipe: conferir CRECI ----------
 async function painelEquipe(el) {
-  el.innerHTML = '<h3 style="margin-top:24px">Equipe: CRECIs para conferir</h3><div class="list"><p class="mut">Carregando…</p></div>';
+  el.innerHTML = '<h3 style="margin-top:24px">Equipe: cadastros para conferir</h3><div class="list"><p class="mut">Carregando…</p></div>';
   let lista = [];
   try { lista = (await fn({acao: 'equipe_listar'})).pendentes; } catch (err) { return el.querySelector('.list').innerHTML = `<p class="err">${esc(err.message)}</p>`; }
-  el.querySelector('.list').innerHTML = lista.map(p => `<div class="card"><b>${esc(p.nome)}</b><div class="mut">CRECI ${esc(p.documento)} · ${esc(p.cidade)}/${esc(p.uf)} · ${esc(p.telefone)}</div>
-    <div class="row" style="margin-top:10px"><button class="red" data-r="${esc(p.id)}">Recusar e devolver</button><button data-a="${esc(p.id)}">Aprovar</button></div></div>`).join('') || '<p class="mut">Nenhum cadastro esperando.</p>';
+  el.querySelector('.list').innerHTML = lista.map(p => `<div class="card"><b>${esc(p.nome)}</b><div class="mut">${p.papel === 'marketing' ? 'Marketing · CNPJ/CPF' : 'CRECI'} ${esc(p.documento)} · ${esc(p.cidade)}/${esc(p.uf)} · ${esc(p.telefone)}</div>
+    <div class="row" style="margin-top:10px"><button class="red" data-r="${esc(p.id)}">${p.papel === 'marketing' ? 'Recusar' : 'Recusar e devolver'}</button><button data-a="${esc(p.id)}">Aprovar</button></div></div>`).join('') || '<p class="mut">Nenhum cadastro esperando.</p>';
   el.querySelectorAll('[data-a],[data-r]').forEach(b => b.onclick = async () => {
     const aprovar = !!b.dataset.a;
-    if (!confirm(aprovar ? 'Aprovar este corretor?' : 'Recusar e devolver o pagamento?')) return;
+    if (!confirm(aprovar ? 'Aprovar este cadastro?' : 'Recusar este cadastro? Se houve pagamento, ele é devolvido.')) return;
     b.disabled = true;
-    try { await fn({acao: aprovar ? 'equipe_aprovar' : 'equipe_recusar', id: b.dataset.a || b.dataset.r}); toast(aprovar ? 'Aprovado' : 'Recusado e devolvido'); painelEquipe(el); }
+    try { await fn({acao: aprovar ? 'equipe_aprovar' : 'equipe_recusar', id: b.dataset.a || b.dataset.r}); toast(aprovar ? 'Aprovado' : 'Recusado'); painelEquipe(el); }
     catch (err) { toast(err.message); b.disabled = false; }
   });
 }
