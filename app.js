@@ -79,9 +79,9 @@ function ha(d) {
 async function lateral() {
   const el = $('#lado'); if (!el) return;
   await carregarSegue();
-  const cons = ((await sb.from('profiles').select('id,nome,cidade,uf,foto').eq('papel', 'construtora').limit(30)).data ?? []).filter(p => p.id !== me.id && !segue.has(p.id)).slice(0, 5);
+  const cons = ((await sb.from('profiles').select('id,nome,papel,cidade,uf,foto').neq('id', me.id).limit(40)).data ?? []).filter(p => p.id !== me.id && !segue.has(p.id)).slice(0, 5);
   el.innerHTML = `<a class="eu" href="#perfil"><span class="av">${avatar(me)}</span><span><b>${esc(me.nome)}</b><span class="mut">${PAPEL[me.papel]} · ${esc(me.cidade)}/${esc(me.uf)}</span></span></a>
-    <h3>Construtoras para seguir</h3>${cons.map(p => `<div class="sug"><a href="#construtora/${esc(p.id)}" class="av">${avatar(p)}</a><a href="#construtora/${esc(p.id)}"><b>${esc(p.nome)}</b><span class="mut">${esc(p.cidade)}/${esc(p.uf)}</span></a>${botaoSeguir(p.id)}</div>`).join('') || '<p class="mut">Você já segue todas as construtoras por enquanto.</p>'}
+    <h3>Perfis para seguir</h3>${cons.map(p => `<div class="sug"><a href="#construtora/${esc(p.id)}" class="av">${avatar(p)}</a><a href="#construtora/${esc(p.id)}"><b>${esc(p.nome)}</b><span class="mut">${PAPEL[p.papel]} · ${esc(p.cidade)}/${esc(p.uf)}</span></a>${botaoSeguir(p.id)}</div>`).join('') || '<p class="mut">Você já segue todos os perfis por enquanto.</p>'}
     <p class="mut" style="margin-top:24px">homebook · imóveis à venda, direto de quem constrói</p>`;
   ligarSeguir(el);
 }
@@ -216,7 +216,7 @@ async function telaFeed() {
   const cidade = sessionStorage.getItem('cidade') ?? me.cidade;
   const tipo = sessionStorage.getItem('tipo') || '';
   await carregarSegue();
-  shell(`<div id="dest" class="destaques" aria-label="Construtoras"></div>
+  shell(`<div id="dest" class="destaques" aria-label="Status e perfis"></div>
     <form id="fc" class="cidade"><input id="ci" placeholder="Qual cidade?" value="${esc(cidade)}" aria-label="Cidade"><button>Buscar</button></form>
     <div class="chips" role="group" aria-label="Filtro">${['', 'Seguindo', ...TIPOS].map(t => `<button data-t="${t}" class="${t === tipo ? 'on' : ''}" aria-pressed="${t === tipo}">${t || 'Tudo'}</button>`).join('')}</div>
     <div id="lista"><p class="mut">Carregando…</p></div>`, 'feed');
@@ -253,15 +253,97 @@ function ligarPosts(el, data) {
   el.querySelectorAll('.mais-txt').forEach(b => b.onclick = () => { b.previousElementSibling.classList.add('aberta'); b.remove(); });
   ligarSeguir(el);
 }
-// faixa do topo: construtoras com imóveis, as que publicaram nos últimos 7 dias ganham o anel azul
+// faixa do topo: meu status, quem postou status nas últimas 24h e atalhos para os perfis (construtoras, corretores, imobiliárias)
+let stories = [];
+const vistos = () => new Set(JSON.parse(localStorage.getItem('status_vistos') || '[]'));
 async function destaques() {
-  const {data} = await sb.from('imoveis').select('owner,fotos,created_at,profiles(nome,foto)').order('created_at', {ascending: false}).limit(200);
-  const vistos = new Map();
-  for (const i of data ?? []) if (!vistos.has(i.owner)) vistos.set(i.owner, i);
-  const lista = [...vistos.values()].slice(0, 15);
-  if (!lista.length || !$('#dest')) return $('#dest')?.remove();
-  await assinar(lista.map(i => ({...i, fotos: i.fotos.slice(0, 1), video: null}))).then(l => l.forEach((x, n) => lista[n].capa = x.fotosUrl[0]));
-  $('#dest').innerHTML = lista.map(i => `<a href="#construtora/${esc(i.owner)}" class="${Date.now() - new Date(i.created_at) < 7 * 864e5 ? 'novo' : ''}"><span>${i.profiles?.foto ? avatar(i.profiles) : i.capa ? `<img src="${esc(i.capa)}" alt="">` : inicial(i.profiles?.nome)}</span><em>${esc(i.profiles?.nome)}</em></a>`).join('');
+  const desde = new Date(Date.now() - 864e5).toISOString();
+  const [st, pf] = await Promise.all([
+    sb.from('status').select('id,owner,foto,texto,created_at,profiles(nome,foto,papel)').gt('created_at', desde).order('created_at').limit(200),
+    sb.from('profiles').select('id,nome,papel,cidade,uf,foto').neq('id', me.id).limit(60)]);
+  const lista = st.data ?? [];
+  const {data: urls} = lista.length ? await sb.storage.from('status').createSignedUrls(lista.map(x => x.foto), 3600) : {data: []};
+  lista.forEach((x, n) => x.url = urls?.[n]?.signedUrl);
+  stories = lista.filter(x => x.url);
+  const donos = [...new Set(stories.map(x => x.owner))], visto = vistos();
+  const meus = stories.some(x => x.owner === me.id);
+  const outrosDonos = donos.filter(o => o !== me.id).sort((a, b) => stories.some(x => x.owner === a && !visto.has(x.id)) ? -1 : stories.some(x => x.owner === b && !visto.has(x.id)) ? 1 : 0);
+  const peso = p => (segue.has(p.id) ? 0 : 2) + (p.cidade === me.cidade ? 0 : 1);
+  const perfis = (pf.data ?? []).filter(p => !donos.includes(p.id)).sort((a, b) => peso(a) - peso(b) || a.nome.localeCompare(b.nome));
+  const el = $('#dest'); if (!el) return;
+  const item = (p, rotulo) => `<span>${avatar(p)}</span><em>${esc(rotulo ?? p.nome)}</em><small>${PAPEL[p.papel] || ''}</small>`;
+  el.innerHTML = `<div class="st"><button class="${meus ? 'novo' : ''}" data-ver="${esc(me.id)}" aria-label="${meus ? 'Ver seu status' : 'Postar status'}">${item(me, 'Seu status')}</button><label class="add" for="nst" aria-label="Postar status">+<input id="nst" type="file" accept="image/jpeg,image/png,image/webp" style="position:absolute;width:1px;height:1px;opacity:0"></label></div>`
+    + outrosDonos.map(o => { const x = stories.find(y => y.owner === o); return `<button class="${stories.some(y => y.owner === o && !visto.has(y.id)) ? 'novo' : 'visto'}" data-ver="${esc(o)}" aria-label="Ver status de ${esc(x.profiles?.nome)}">${item({id: o, ...x.profiles})}</button>`; }).join('')
+    + perfis.map(p => `<a href="#construtora/${esc(p.id)}">${item(p)}</a>`).join('');
+  el.querySelectorAll('[data-ver]').forEach(b => b.onclick = () => b.dataset.ver === me.id && !meus ? $('#nst').click() : verStatus(b.dataset.ver, donos));
+  $('#nst').onchange = () => { const f = $('#nst').files[0]; $('#nst').value = ''; if (f) novoStatus(f); };
+}
+function folha(html) {
+  const d = document.createElement('div'); d.className = 'folha'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-modal', 'true');
+  d.innerHTML = html; document.body.append(d); return d;
+}
+async function novoStatus(f) {
+  let blob;
+  try { blob = await reduzir(f, 1080); } catch (err) { return toast(err.message); }
+  const d = folha(`<div class="caixa"><h2>Novo status</h2><img src="${URL.createObjectURL(blob)}" alt="Prévia do status" class="prev">
+    <label for="stx">Texto (opcional)</label><input id="stx" maxlength="200" placeholder="Ex.: Lançamento no bairro Eucaliptos!">
+    <p class="mut">Some sozinho em 24 horas.</p><p id="ster" class="err"></p>
+    <div class="row"><button class="sec" id="stc">Cancelar</button><button id="sto">Publicar</button></div></div>`);
+  d.querySelector('#stx').focus();
+  d.querySelector('#stc').onclick = () => d.remove();
+  d.querySelector('#sto').onclick = async () => {
+    const b = d.querySelector('#sto'); b.disabled = true; b.textContent = 'Enviando…';
+    const foto = `${me.id}/${Date.now()}.jpg`;
+    const up = await sb.storage.from('status').upload(foto, blob, {contentType: 'image/jpeg'});
+    const {error} = up.error ? up : await sb.from('status').insert({foto, texto: d.querySelector('#stx').value.trim() || null});
+    if (error) { b.disabled = false; b.textContent = 'Publicar'; return d.querySelector('#ster').textContent = 'Não deu para publicar: ' + error.message; }
+    d.remove(); toast('Status publicado'); destaques();
+  };
+}
+// visualizador: um status por vez, passa sozinho a cada 6 s; toque à direita avança, à esquerda volta
+function verStatus(dono, donos) {
+  let lista = stories.filter(x => x.owner === dono), n = 0, timer;
+  const visto = vistos();
+  const d = folha('<div class="story" tabindex="-1"></div>'), el = d.querySelector('.story');
+  const fechar = () => { clearTimeout(timer); d.remove(); destaques(); };
+  const ir = passo => {
+    n += passo;
+    if (n >= lista.length || n < 0) { // próximo (ou anterior) perfil com status
+      const k = donos.indexOf(dono) + (n < 0 ? -1 : 1);
+      if (k < 0 || k >= donos.length) return fechar();
+      dono = donos[k]; lista = stories.filter(x => x.owner === dono); n = passo < 0 ? lista.length - 1 : 0;
+    }
+    mostrar();
+  };
+  function mostrar() {
+    clearTimeout(timer);
+    const x = lista[n]; visto.add(x.id); localStorage.setItem('status_vistos', JSON.stringify([...visto].slice(-500)));
+    el.innerHTML = `<div class="barras">${lista.map((_, k) => `<i class="${k < n ? 'ok' : k === n ? 'ag' : ''}"></i>`).join('')}</div>
+      <div class="stopo"><a href="#construtora/${esc(x.owner)}" class="av">${avatar(x.profiles)}</a><div style="flex:1"><b>${esc(x.profiles?.nome)}</b><div>${ha(x.created_at)}</div></div>
+      ${x.owner === me.id ? '<button class="ghost" id="sad">Novo</button><button class="ghost" id="sap">Apagar</button>' : ''}<button class="ghost" id="sfe" aria-label="Fechar">✕</button></div>
+      <img src="${esc(x.url)}" alt="Status de ${esc(x.profiles?.nome)}">${x.texto ? `<p>${esc(x.texto)}</p>` : ''}
+      <button class="lado esq" aria-label="Anterior"></button><button class="lado dir" aria-label="Próximo"></button>`;
+    el.querySelector('.esq').onclick = () => ir(-1);
+    el.querySelector('.dir').onclick = () => ir(1);
+    el.querySelector('#sfe').onclick = fechar;
+    el.querySelector('.stopo a').onclick = fechar;
+    if (x.owner === me.id) {
+      el.querySelector('#sad').onclick = () => { fechar(); $('#nst')?.click(); };
+      el.querySelector('#sap').onclick = async () => {
+        clearTimeout(timer);
+        if (!confirm('Apagar este status?')) return mostrar();
+        const {error} = await sb.from('status').delete().eq('id', x.id);
+        if (error) return toast('Não deu para apagar.');
+        await sb.storage.from('status').remove([x.foto]);
+        stories = stories.filter(y => y.id !== x.id); lista = lista.filter(y => y.id !== x.id);
+        if (!lista.length) return fechar();
+        n = Math.min(n, lista.length - 1); mostrar();
+      };
+    }
+    timer = setTimeout(() => ir(1), 6000);
+  }
+  el.onkeydown = e => { if (e.key === 'Escape') fechar(); if (e.key === 'ArrowRight') ir(1); if (e.key === 'ArrowLeft') ir(-1); };
+  mostrar(); el.focus();
 }
 
 // ---------- detalhe ----------
@@ -427,10 +509,10 @@ async function telaPerfil() {
 }
 
 // ---------- editar perfil ----------
-// reduz a foto para no máximo 512 px (JPEG), para subir rápido e caber no limite de 2 MB
-const reduzir = f => new Promise((ok, erro) => {
+// reduz a foto (padrão 512 px) (JPEG), para subir rápido e caber no limite de 2 MB
+const reduzir = (f, max = 512) => new Promise((ok, erro) => {
   const img = new Image(); img.onerror = () => erro(new Error('Não consegui abrir essa imagem.'));
-  img.onload = () => { const k = Math.min(1, 512 / Math.max(img.width, img.height)), c = document.createElement('canvas');
+  img.onload = () => { const k = Math.min(1, max / Math.max(img.width, img.height)), c = document.createElement('canvas');
     c.width = img.width * k; c.height = img.height * k; c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
     c.toBlob(b => b ? ok(b) : erro(new Error('Não consegui ler essa imagem.')), 'image/jpeg', 0.85); URL.revokeObjectURL(img.src); };
   img.src = URL.createObjectURL(f);
