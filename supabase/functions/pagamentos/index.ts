@@ -1,5 +1,6 @@
 // Cobrança das assinaturas (Asaas), conferência do CNPJ (BrasilAPI) e análise do CRECI pela equipe.
 // Ações (POST JSON {acao}): cadastro, verificar, equipe_listar, equipe_aprovar, equipe_recusar.
+// Marketing (fotos e vídeos) é parceiro: cadastro sem cobrança, a equipe aprova.
 // Aviso do Asaas (webhook): POST ?webhook=1. Nunca confiamos no conteúdo do aviso: o pagamento é consultado de novo no Asaas.
 import { createClient } from 'npm:@supabase/supabase-js@2.119.2';
 
@@ -64,6 +65,7 @@ async function cadastro(req: Request, b: any) {
   if (atual?.status === 'pagamento' && atual.pagamento_url) return { url: atual.pagamento_url };
   if (atual) throw new Erro('Esta conta já tem cadastro.');
   const papel = b.papel;
+  if (papel === 'marketing') return cadastroMarketing(u, b);
   if (!PRECO[papel]) throw new Erro('Escolha o tipo de conta.');
   const anual = b.ciclo === 'anual';
   const forma = b.forma === 'PIX' ? 'PIX' : 'CREDIT_CARD';
@@ -79,12 +81,7 @@ async function cadastro(req: Request, b: any) {
     cpfCnpj = cpf;
   } else {
     cpfCnpj = so(documento);
-    const r = await fetch(`https://brasilapi.com.br/api/cnpj/v1/${cpfCnpj}`, { headers: { 'User-Agent': 'homebook' } });
-    if (r.status === 404 || r.status === 400) throw new Erro('CNPJ não encontrado na Receita.');
-    if (!r.ok) throw new Erro('Não conseguimos consultar a Receita agora. Tente em alguns minutos.');
-    const c = await r.json();
-    if (String(c.descricao_situacao_cadastral ?? '').toUpperCase() !== 'ATIVA') throw new Erro('Este CNPJ não está ativo na Receita.');
-    razao_social = c.razao_social ?? null;
+    razao_social = await cnpjAtivo(cpfCnpj);
   }
   const hoje = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
   const valor = PRECO[papel] * (anual ? 10 : 1);
@@ -102,6 +99,28 @@ async function cadastro(req: Request, b: any) {
     plano: `${papel}-${anual ? 'anual' : 'mensal'}`, status: 'pagamento', asaas_cliente: cli.id, asaas_assinatura: ass.id, pagamento_url: url || null });
   if (error) { await asaas(`/subscriptions/${ass.id}`, { method: 'DELETE' }).catch(() => {}); console.error(error); throw new Erro('Confira os dados do cadastro.'); }
   return { url };
+}
+
+async function cnpjAtivo(cnpj: string) {
+  const r = await fetch(`https://brasilapi.com.br/api/cnpj/v1/${cnpj}`, { headers: { 'User-Agent': 'homebook' } });
+  if (r.status === 404 || r.status === 400) throw new Erro('CNPJ não encontrado na Receita.');
+  if (!r.ok) throw new Erro('Não conseguimos consultar a Receita agora. Tente em alguns minutos.');
+  const c = await r.json();
+  if (String(c.descricao_situacao_cadastral ?? '').toUpperCase() !== 'ATIVA') throw new Erro('Este CNPJ não está ativo na Receita.');
+  return c.razao_social ?? null;
+}
+
+async function cadastroMarketing(u: any, b: any) {
+  const doc = so(b.documento);
+  let razao_social: string | null = null;
+  if (doc.length === 11) { if (!cpfValido(doc)) throw new Erro('CPF inválido.'); }
+  else if (doc.length === 14) razao_social = await cnpjAtivo(doc);
+  else throw new Erro('Informe um CNPJ ou CPF.');
+  const { error } = await db.from('profiles').insert({ id: u.id, papel: 'marketing', nome: txt(b.nome, 2, 120, 'nome'), documento: doc,
+    razao_social, cidade: txt(b.cidade, 2, 80, 'cidade'), uf: txt(b.uf, 2, 2, 'estado').toUpperCase(), telefone: txt(b.telefone, 10, 20, 'WhatsApp'),
+    plano: 'marketing', status: 'analise' });
+  if (error) { console.error(error); throw new Erro('Confira os dados do cadastro.'); }
+  return {};
 }
 
 async function verificar(req: Request) {
@@ -126,7 +145,7 @@ async function equipe(req: Request, b: any) {
   const eu = await perfil((await usuario(req)).id);
   if (!eu?.admin) throw new Erro('Só a equipe homebook.');
   if (b.acao === 'equipe_listar') {
-    const { data } = await db.from('profiles').select('id,nome,documento,cpf,cidade,uf,telefone,created_at').eq('status', 'analise').order('created_at');
+    const { data } = await db.from('profiles').select('id,papel,nome,documento,cpf,cidade,uf,telefone,created_at').eq('status', 'analise').order('created_at');
     return { pendentes: data ?? [] };
   }
   const p = await perfil(String(b.id));
@@ -135,7 +154,7 @@ async function equipe(req: Request, b: any) {
     await db.from('profiles').update({ status: 'ativo' }).eq('id', p.id);
   } else if (b.acao === 'equipe_recusar') {
     if (p.asaas_pagamento) await asaas(`/payments/${p.asaas_pagamento}/refund`, { method: 'POST', body: '{}' });
-    await asaas(`/subscriptions/${p.asaas_assinatura}`, { method: 'DELETE' });
+    if (p.asaas_assinatura) await asaas(`/subscriptions/${p.asaas_assinatura}`, { method: 'DELETE' });
     await db.from('profiles').update({ status: 'recusado' }).eq('id', p.id);
   } else throw new Erro('Ação inválida.');
   return { ok: true };
